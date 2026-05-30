@@ -1,50 +1,33 @@
+import os
+from glob import glob
+
 import numpy as np
 import pandas as pd
 
-METHODS = ["CERTIFAI", "DiCE", "GRPO", "PPO-Standard", "PPO-Custom", "MACE"]
-
-# (coverage %, distance, sparsity, implausibility); MACE row from run_mace.py
-METRICS = {
-    "Breast Cancer": {
-        "CERTIFAI":     (100, 4.02, 3.54, 1.18),
-        "DiCE":         (100, 4.23, 1.58, 1.61),
-        "GRPO":         (100, 1.80, 1.80, 1.68),
-        "PPO-Standard": (100, 4.39, 4.37, 2.54),
-        "PPO-Custom":   (100, 4.00, 3.99, 2.63),
-        "MACE":         (100, 1.60, 1.50, 1.55),
-    },
-    "Bank": {
-        "CERTIFAI":     (100, 2785.03, 12.89, 412.74),
-        "DiCE":         (100,  961.36,  1.47, 545.87),
-        "GRPO":         ( 88, 1155.66,  7.27,  36.25),
-        "PPO-Standard": (100, 1290.06,  3.23, 883.94),
-        "PPO-Custom":   (100, 1360.48,  3.09, 942.38),
-        "MACE":         (100,  419.80,  1.10, 297.65),
-    },
-    "Diabetes": {
-        "CERTIFAI":     (100, 96.61, 8.35, 25.06),
-        "DiCE":         (100, 113.19, 1.69, 64.03),
-        "GRPO":         (100, 40.94, 4.00, 33.84),
-        "PPO-Standard": (100, 34.31, 1.17, 30.35),
-        "PPO-Custom":   (100, 48.05, 2.54, 38.12),
-        "MACE":         (100, 39.42, 1.00, 30.93),
-    },
-    "Adult Income": {
-        "CERTIFAI":     (100, 26028.38, 13.16,  5348.86),
-        "DiCE":         (100, 90526.37,  1.32, 54383.87),
-        "GRPO":         ( 80,   323.53,  3.75,   137.60),
-        "PPO-Standard": ( 90, 25130.64,  2.56,  6888.88),
-        "PPO-Custom":   ( 91, 21955.43,  2.64,  1991.37),
-        "MACE":         (100,  6917.14,  1.01,  6335.47),
-    },
-}
-
 # coverage is higher-better; distance/sparsity/implausibility are lower-better
 HIGHER_BETTER = (True, False, False, False)
+METRIC_COLS = ("coverage", "distance", "sparsity", "implausibility")
+
+# Per-method results: each runner writes a `data/<name>_results.csv` with the
+# columns above plus `dataset`. Add a method here once its sweep file exists.
+METHOD_FILES = {
+    "PPO-Standard":   "data/ppo_standard_results.csv",
+    "PPO-Custom":     "data/ppo_custom_results.csv",
+    "A2C":            "data/a2c_results.csv",
+    "DQN":            "data/dqn_results.csv",
+    "Double-DQN":     "data/double_dqn_results.csv",
+    "GRPO":           "data/grpo_results.csv",
+    "MACE":           "data/mace_results.csv",
+    "CERTIFAI":       "data/certifai_results.csv",
+    "DiCE":           "data/dice_results.csv",
+}
+
+# Datasets in the order we want them in the table
+DATASETS = ("breast_cancer", "diabetes", "adult", "bank")
 
 
 def _norm(values, higher_better):
-    # min-max normalize one metric to [0,1] (best=1); constant metric -> 1
+    # min-max normalise one metric to [0,1] (best=1); constant metric -> 1
     v = np.asarray(values, dtype=float)
     vmin, vmax = v.min(), v.max()
     if vmax == vmin:
@@ -52,17 +35,43 @@ def _norm(values, higher_better):
     return (v - vmin) / (vmax - vmin) if higher_better else (vmax - v) / (vmax - vmin)
 
 
-def composite_for_dataset(method_metrics, methods):
-    # mean of the four normalized metrics, per method
-    mat = np.array([method_metrics[m] for m in methods], dtype=float)
+def _load_method_metrics():
+    # build {method: {dataset: (cov, dist, spars, impl)}} from existing CSVs
+    out = {}
+    for method, path in METHOD_FILES.items():
+        if not os.path.exists(path):
+            continue
+        df = pd.read_csv(path)
+        if "dataset" not in df.columns:
+            continue
+        per_ds = {}
+        for _, row in df.iterrows():
+            ds = row["dataset"]
+            if any(c not in row or pd.isna(row[c]) for c in METRIC_COLS):
+                continue
+            per_ds[ds] = tuple(float(row[c]) for c in METRIC_COLS)
+        if per_ds:
+            out[method] = per_ds
+    return out
+
+
+def composite_for_dataset(per_method_metrics):
+    # mean of the four normalised metrics, per method, on a single dataset
+    methods = list(per_method_metrics.keys())
+    mat = np.array([per_method_metrics[m] for m in methods], dtype=float)
     normed = np.column_stack([_norm(mat[:, j], HIGHER_BETTER[j]) for j in range(4)])
     return dict(zip(methods, normed.mean(axis=1)))
 
 
-def build_table(methods):
-    # composite scores for every dataset -> DataFrame (methods x datasets)
-    rows = {ds: composite_for_dataset(mm, methods) for ds, mm in METRICS.items()}
-    return pd.DataFrame(rows).reindex(methods)
+def build_table(method_metrics, datasets):
+    # composite scores for each dataset -> DataFrame (methods x datasets)
+    rows = {}
+    for ds in datasets:
+        per_method = {m: vals[ds] for m, vals in method_metrics.items() if ds in vals}
+        if per_method:
+            rows[ds] = composite_for_dataset(per_method)
+    df = pd.DataFrame(rows)
+    return df
 
 
 def with_ranks(df):
@@ -75,26 +84,30 @@ def with_ranks(df):
 
 
 def main():
-    # validate against the original 5-method table, then recompute with MACE
-    df5 = build_table([m for m in METHODS if m != "MACE"])
-    print("=== Validation: original 5-method composite scores ===")
-    print(df5.round(4).to_string())
-
-    df6 = build_table(METHODS)
-    disp, ranks = with_ranks(df6)
-    print("\n=== 6-method composite scores (with MACE) ===")
+    method_metrics = _load_method_metrics()
+    if not method_metrics:
+        print("No per-method results found in data/<method>_results.csv. "
+              "Run the methods first (e.g. python run_full_sweep.py).")
+        return
+    print(f"Loaded results for: {sorted(method_metrics)}")
+    df = build_table(method_metrics, DATASETS)
+    disp, ranks = with_ranks(df)
+    print("\n=== composite scores ===")
     print(disp.to_string())
 
-    print("\n=== Per-dataset summary ===")
-    for ds in df6.columns:
-        col = df6[ds]
+    print("\n=== per-dataset summary ===")
+    for ds in df.columns:
+        col = df[ds].dropna()
         best, med = col.idxmax(), col.median()
         print(f"\n{ds}: best = {best} ({col[best]:.4f}); median = {med:.4f}")
-        for m in ["PPO-Custom", "PPO-Standard", "MACE"]:
-            imp_med = (col[m] - med) / med * 100 if med else float("nan")
-            print(f"   {m}: {col[m]:.4f} (rank {int(ranks.loc[m, ds])}), {imp_med:+.1f}% vs median")
+        for m in ("PPO-Custom", "PPO-Standard", "MACE", "A2C", "DQN", "Double-DQN"):
+            if m in col.index:
+                imp_med = (col[m] - med) / med * 100 if med else float("nan")
+                print(f"   {m}: {col[m]:.4f} (rank {int(ranks.loc[m, ds])}), "
+                      f"{imp_med:+.1f}% vs median")
 
-    df6.round(4).to_csv("data/composite_scores.csv")
+    os.makedirs("data", exist_ok=True)
+    df.round(4).to_csv("data/composite_scores.csv")
     print("\nSaved -> data/composite_scores.csv")
 
 

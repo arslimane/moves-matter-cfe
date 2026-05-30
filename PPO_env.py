@@ -5,11 +5,28 @@ import numpy as np
 import pandas as pd
 import torch
 import logging
+from dataclasses import dataclass
 from typing import Optional, Dict, List, Tuple, Callable
+from sklearn.neighbors import KDTree
 from stable_baselines3.common.callbacks import BaseCallback
 
 # Configure logging
 logging.basicConfig(level=logging.INFO)
+
+
+@dataclass
+class RewardConfig:
+    # weights for each counterfactual property (higher = more important)
+    w_success: float = 100.0       # validity bonus when the prediction flips
+    w_proximity: float = 10.0      # reward for staying close to the original
+    w_sparsity: float = 10.0       # reward for changing few features
+    w_plausibility: float = 5.0    # reward for staying near the data manifold
+    w_confidence: float = 5.0      # reward for high P(target) after the flip
+    w_progress: float = 10.0       # shaping reward used before the flip
+    # normalisation scales (auto-computed by the env if left at None)
+    max_distance: Optional[float] = None
+    max_sparsity: Optional[float] = None
+    max_plausibility: Optional[float] = None
 
 
 class DatasetHandler:
@@ -87,6 +104,7 @@ class PPOEnv(gym.Env):
         categorical_feature_ratio_change: int = 0,
         nemurical_feature_ratio_change: int = 0,
         number_calls: int = 0,
+        reward_config: Optional[RewardConfig] = None,
     ):
         """Initialize the PPO environment for counterfactual generation."""
         super().__init__()
@@ -129,6 +147,10 @@ class PPOEnv(gym.Env):
         # Validate inputs
         assert model is not None, "Classification model must be provided"
         assert callable(getattr(model, "__call__", None)), "Model must be callable"
+
+        # Reward configuration (weights + normalisation scales)
+        self.reward_config = reward_config if reward_config is not None else RewardConfig()
+        self._init_reward_normalisation()
 
         # Define action and observation spaces
         self.action_names = self.define_action_space()
@@ -422,78 +444,71 @@ class PPOEnv(gym.Env):
             )
         return dist
     
+    def _init_reward_normalisation(self) -> None:
+        # precompute KDTree + per-term scales so the reward terms are comparable across datasets
+        rc = self.reward_config
+        n_features = len(self.feature_order)
+
+        # max possible L1 distance (decoded space): range per continuous + 1 per categorical
+        if rc.max_distance is None:
+            total = 0.0
+            for i, col in enumerate(self.feature_order):
+                if i in self.categorical_indices:
+                    total += 1.0
+                else:
+                    col_vals = self.tab_dataset[col]
+                    total += float(col_vals.max() - col_vals.min())
+            rc.max_distance = max(total, 1e-6)
+
+        if rc.max_sparsity is None:
+            rc.max_sparsity = float(n_features)
+
+        # KDTree over the encoded dataset for cheap nearest-neighbour plausibility queries
+        encoded_rows = []
+        for i in range(len(self.tab_dataset)):
+            encoded_rows.append(self.encode_features(self.tab_dataset.iloc[i].values[:-1]))
+        self._encoded_dataset = np.stack(encoded_rows).astype(np.float32)
+        self._kdtree = KDTree(self._encoded_dataset)
+
+        # plausibility scale: 95th percentile of nearest-(non-self)-neighbour distance
+        if rc.max_plausibility is None:
+            d, _ = self._kdtree.query(self._encoded_dataset, k=2)
+            rc.max_plausibility = max(float(np.percentile(d[:, 1], 95)), 1e-6)
+
+    def plausibility(self, features: np.ndarray) -> float:
+        # L2 distance in encoded space to the nearest real instance
+        enc = self.encode_features(features).reshape(1, -1).astype(np.float32)
+        d, _ = self._kdtree.query(enc, k=1)
+        return float(d[0, 0])
+
     def calculate_reward(self, counterfactual_found: bool) -> float:
-        """Enhanced reward function for high-quality counterfactual generation."""
-        # Get model predictions
+        # parameterised reward: validity (largest) > proximity ~ sparsity > plausibility ~ confidence
+        rc = self.reward_config
         features_encoded = self.encode_features(self.modified_features)
         features_tensor = torch.tensor(features_encoded, dtype=torch.float32).unsqueeze(0)
-        
         with torch.no_grad():
-            logits = self.model(features_tensor)
-            probs = torch.softmax(logits, dim=-1).squeeze().numpy()
-        
-        if counterfactual_found:
-            # === SUCCESS PATH: Reward quality ===
-            
-            # Calculate distance from original
-            distance = self.calculate_distance(self.original_features, self.modified_features)
-            
-            # Count features changed (sparsity metric)
-            num_features_changed = sum(
-                1 for orig, mod in zip(self.original_features, self.modified_features)
-                if orig != mod
-            )
-            
-            # Base success reward
-            success_reward = 100.0
-            
-            # Proximity bonus (closer to original = better)
-            # Scale: 0-20 bonus for very close counterfactuals
-            proximity_bonus = max(0, 10.0 - distance)
-            
-            # Sparsity bonus (fewer changes = better)
-            # Scale: 0-10 bonus for sparse counterfactuals
-            sparsity_bonus = max(0, 5.0 - num_features_changed)
-            
-            # Confidence bonus (high confidence in new class = better)
-            target_class = 1 - self.original_prediction
-            confidence_bonus = 5.0 * probs[target_class]
-            
-            total_reward = (
-                success_reward +
-                proximity_bonus +
-                sparsity_bonus +
-                confidence_bonus
-            )
-            
-        else:
-            # === EXPLORATION PATH: Reward progress ===
-            
-            target_class = 1 - self.original_prediction
-            
-            # Reward for reducing confidence in original class
-            confidence_reduction = 1.0 - probs[self.original_prediction]
-            
-            # Reward for increasing confidence in target class
-            target_confidence = probs[target_class]
-            
-            # Combined reward (scaled appropriately)
-            total_reward = 10.0 * confidence_reduction + 5.0 * target_confidence
-        
-        return total_reward
+            probs = torch.softmax(self.model(features_tensor), dim=-1).squeeze().numpy()
 
-    def calculate_reward1(self, counterfactual_found: bool) -> float:
-        """Calculate the reward for the current step."""
-        features_encoded = self.encode_features(self.modified_features)
-        features_tensor = torch.tensor(features_encoded, dtype=torch.float32).unsqueeze(
-            0
-        )
-        with torch.no_grad():
-            logits = self.model(features_tensor)
-            probs = torch.softmax(logits, dim=-1).squeeze().numpy()
-        confidence_reward = 10 - 10 * probs[self.original_prediction]
-        counterfactual_bonus = 100.0 if counterfactual_found else 0.0
-        return confidence_reward + counterfactual_bonus
+        target_class = 1 - self.original_prediction
+        if counterfactual_found:
+            distance = self.calculate_distance(self.original_features, self.modified_features)
+            n_changed = sum(1 for o, m in zip(self.original_features, self.modified_features) if o != m)
+            plaus = self.plausibility(self.modified_features)
+
+            prox_term = max(0.0, 1.0 - distance / rc.max_distance)
+            spars_term = max(0.0, 1.0 - n_changed / rc.max_sparsity)
+            plaus_term = max(0.0, 1.0 - plaus / rc.max_plausibility)
+            conf_term = float(probs[target_class])
+            return (rc.w_success
+                    + rc.w_proximity * prox_term
+                    + rc.w_sparsity * spars_term
+                    + rc.w_plausibility * plaus_term
+                    + rc.w_confidence * conf_term)
+
+        # pre-flip shaping: encourage reducing P(original) / increasing P(target)
+        confidence_reduction = 1.0 - float(probs[self.original_prediction])
+        target_confidence = float(probs[target_class])
+        return rc.w_progress * confidence_reduction + rc.w_confidence * target_confidence
 
     def encode_features(self, features: np.ndarray) -> np.ndarray:
         """Encode features using label encoders and scaler."""

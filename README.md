@@ -1,72 +1,101 @@
 # Counterfactual Generation in Tabular Data via Reinforcement Learning
 
-Code and data to reproduce the experiments in *"Counterfactual Generation in Tabular
-Data via Reinforcement Learning with a Custom Policy."* The framework generates
-counterfactual explanations for tabular classifiers with Proximal Policy Optimization
-(PPO), using either a standard policy (**PPO-Standard**) or a task-specific
-Actor–Critic policy (**PPO-Custom**), and compares them against CERTIFAI, DiCE, GRPO,
-and MACE.
+Counterfactual explanations for tabular classifiers, framed as a discrete-action RL
+problem. The black-box classifier is a **FastKAN** (Kolmogorov–Arnold) network, the
+reward is a **parameterized weighting** of every counterfactual desideratum, and the
+benchmark includes a broad set of methods:
+
+- **RL policies** (same env, same reward, only the algorithm changes):
+  - PPO-Standard (vanilla SB3 MLP policy)
+  - PPO-Custom (task-specific Actor–Critic policy with change tracker + attention + action masking)
+  - A2C, DQN, Double-DQN, GRPO
+- **Baselines:** MACE (Yang et al., clean-room reimplementation), CERTIFAI, DiCE.
 
 ## Requirements
 
 ```bash
-pip install -r requirements.txt   # torch, stable-baselines3, gym, scikit-learn, pandas, numpy
-pip install dice-ml                # only needed to (re)run the DiCE baseline
+pip install -r requirements.txt
+# FastKAN is installed from GitHub (not on PyPI):
+pip install git+https://github.com/ZiyaoLi/fast-kan.git
+# DiCE is only needed to re-run the DiCE baseline:
+pip install dice-ml
 ```
 Tested with Python 3.10.
 
 ## Layout
 
 ```
-run_mace.py                     # MACE baseline (clean-room reimpl. of Yang et al. 2022) + metrics
-run_timing.py                   # generation-runtime measurement (PPO/MACE measured; CERTIFAI/DiCE from comparison_*.csv)
-compute_composite.py            # composite score table (recomputed, 6 methods)
-benchmark_with_custom_policy.py # run/evaluate PPO-Standard vs PPO-Custom on all datasets
+run_mace.py / run_a2c.py / run_dqn.py / run_double_dqn.py     # baseline runners
+benchmark_with_custom_policy.py                                # PPO-Standard vs PPO-Custom
+compute_composite.py                                           # composite score table
+run_timing.py                                                  # generation-runtime matrix
+run_full_sweep.py                                              # orchestrate everything
 
-PPO_train_custom.py             # PPO training + counterfactual generation pipeline
-CounterfactualPolicy.py         # custom Actor-Critic policy (encoder + change tracker + attention + masking)
-PPO_env.py                      # Gym environment (observation, actions, reward) + DatasetHandler
-PPO_MCTS.py                     # optional MCTS action selection (pipeline dependency)
-GRPO_train.py / GRPO_env.py     # GRPO baseline
-CERTIFAI/                       # CERTIFAI baseline (genetic search)
-Classifier_model.py             # black-box MLP classifier (train/load)
-Generate_models.py              # trains the per-dataset classifiers
-utils.py / KPIs.py / closest_samples.py  # metrics (coverage, distance, sparsity, implausibility, ...)
+PPO_train_custom.py                                            # PPO training + CF generation
+CounterfactualPolicy.py                                        # custom Actor-Critic policy
+PPO_env.py                                                     # env + parameterized RewardConfig + KDTree plausibility
+PPO_MCTS.py                                                    # optional MCTS (pipeline dep)
+GRPO_train.py / GRPO_env.py                                    # GRPO baseline
+policies/double_dqn.py                                         # Double-DQN subclass of SB3 DQN
+CERTIFAI/                                                      # CERTIFAI (genetic)
+Classifier_model.py                                            # FastKAN classifier (train/load)
+train_fastkan_classifiers.py                                   # trains classifiers per dataset
+utils.py / KPIs.py / closest_samples.py                        # metrics
 
-data/                           # the four datasets: adult, bank, breast_cancer, diabetes
-classification_models/          # pre-trained classifiers (+ encoders/scalers)
-ppo_models/                     # pre-trained PPO policies: ppo_<ds>_final.zip (standard), ppo_<ds>_custom_final.zip (custom)
-comparison_*.csv                # recorded CERTIFAI/DiCE runtimes used by run_timing.py
+data/                                                          # adult, bank, breast_cancer, diabetes
+classification_models/                                         # FastKAN classifiers (.pt + encoders/scaler)
+ppo_models/, a2c_models/, dqn_models/, double_dqn_models/      # trained RL policies
+comparison_*.csv                                               # legacy CERTIFAI/DiCE runtimes
 ```
+
+## RewardConfig: the parameterized reward
+
+`PPO_env.RewardConfig` exposes one weight per counterfactual property; the default
+prioritisation is validity > proximity ≈ sparsity > plausibility ≈ confidence:
+
+```python
+RewardConfig(
+    w_success=100.0,        # validity (the dominant term)
+    w_proximity=10.0,       # 1 - distance / max_distance
+    w_sparsity=10.0,        # 1 - n_changed / num_features
+    w_plausibility=5.0,     # 1 - dist-to-nearest-real / scale
+    w_confidence=5.0,       # P(target) after the flip
+    w_progress=10.0,        # pre-flip shaping
+)
+```
+
+All four terms are min-max-normalised against the dataset (the env precomputes the
+scales), so the weights are interpretable across datasets. Both PPO variants and
+every new method (A2C, DQN, Double-DQN) share the same `Config.REWARD_CONFIG`, so
+any difference between them is attributable to the algorithm / policy architecture,
+not the reward.
+
+Plausibility is computed by a `sklearn.neighbors.KDTree` built once over the
+encoded training set; per-step lookup is O(log N).
 
 ## Reproducing the results
 
-All scripts evaluate the first 100 instances per dataset, using the pre-trained
-classifiers in `classification_models/` and the same metric implementation
-(`utils.get_metrics`), so differences reflect the methods, not the harness.
-
 ```bash
-# MACE metrics on all four datasets    -> data/mace_results.csv
-python run_mace.py
+# 1. Train FastKAN classifiers for every dataset (or pass --datasets <name>)
+python train_fastkan_classifiers.py
 
-# PPO-Standard vs PPO-Custom            -> per-dataset metrics + runtime
-python benchmark_with_custom_policy.py --policy both
+# 2. Train + generate + score every RL method on every dataset, then re-run MACE
+python run_full_sweep.py
+# (writes data/<method>_results.csv per method)
 
-# Generation runtime (runtime table)   -> data/runtime_results.csv
-python run_timing.py                    # set TIME_GRPO=1 to also time GRPO (slow)
-
-# Composite scores (composite table)    -> data/composite_scores.csv
-python compute_composite.py
+# 3. Per-method composite + runtime
+python compute_composite.py    # -> data/composite_scores.csv
+python run_timing.py           # -> data/runtime_results.csv
 ```
 
-To retrain the classifiers from scratch, run `python Generate_models.py`; to retrain
-the PPO policies, set `TRAINING_MODE = "new"` in the `Config` class of
-`PPO_train_custom.py`.
+Each runner accepts `--datasets <subset>` so you can iterate on a single dataset.
 
 ## Notes
 
-- MACE is a faithful reimplementation of the original four-stage pipeline (the
-  authors' code is not compatible with these PyTorch classifiers). All methods query
-  the same black-box model and are scored with the same metric code.
-- Distances use L1 over the original feature space (a categorical change counts as 1);
-  implausibility is the distance to the nearest real instance.
+- MACE is a faithful reimplementation of the original four-stage pipeline. All
+  methods query the same FastKAN classifier and are scored with the same metric
+  code, so differences reflect the methods, not the harness.
+- DDPG, TD3, and MAPPO are deliberately out of scope here (continuous-action /
+  multi-agent — incompatible with this discrete single-agent env). This is noted
+  in the paper's scope paragraph rather than worked around.
+- Each evaluation uses the first 100 instances of each dataset.

@@ -11,7 +11,7 @@ from stable_baselines3.common.callbacks import CheckpointCallback
 from stable_baselines3.common.evaluation import evaluate_policy
 from tqdm import tqdm
 from closest_samples import get_closest_samples
-from PPO_env import PPOEnv, PPOMonitorCallback
+from PPO_env import PPOEnv, PPOMonitorCallback, RewardConfig
 from Classifier_model import Classifier, evaluate_model_on_full_dataset, train_model
 from PPO_MCTS import PPOMCTS
 from CounterfactualPolicy import CounterfactualPolicy
@@ -77,6 +77,9 @@ class Config:
     GRPO_MU_ITERATIONS: int = 4
     GRPO_GROUP_SIZE: int = 4
     GRPO_KL_COEF: float = 0.01
+
+    # parameterised reward (validity > proximity ~ sparsity > plausibility ~ confidence)
+    REWARD_CONFIG: RewardConfig = RewardConfig()
 
 
 class DatasetUtils:
@@ -448,6 +451,7 @@ def train_ppo_for_counterfactuals(
         use_random_sampling=True,
         max_steps=max_steps,
         verbose=verbose,
+        reward_config=Config.REWARD_CONFIG,
     )
     eval_env = PPOEnv(
         dataset_path=dataset_path,
@@ -458,6 +462,7 @@ def train_ppo_for_counterfactuals(
         use_random_sampling=True,
         max_steps=max_steps,
         verbose=verbose,
+        reward_config=Config.REWARD_CONFIG,
     )
 
     # Use output_ppo_model_path if provided, else default

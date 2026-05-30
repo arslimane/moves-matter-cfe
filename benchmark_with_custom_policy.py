@@ -279,9 +279,34 @@ def log_comparison_results(all_results: Dict[str, List[Dict]]):
             logger.info(f"  ✓ {time_diff:.1f}% faster generation")
 
 
+def _save_per_method(policy_name: str, results: List[Dict]) -> None:
+    # write data/ppo_{standard|custom}_results.csv for compute_composite
+    rows = []
+    for r in results:
+        if "error" in r:
+            continue
+        rows.append({
+            "dataset": r["dataset_name"],
+            "coverage": round(r["coverage"] * 100, 2),  # store as %
+            "distance": round(r["distance"], 4),
+            "sparsity": round(r["sparsity"], 4),
+            "implausibility": round(r["implausibility"], 4),
+            "actionability": round(r["actionability"], 4),
+            "diversity": round(r["diversity"], 4),
+            "gen_time_seconds": round(r["generation_time_seconds"], 2),
+        })
+    suffix = "custom" if "Custom" in policy_name else "standard"
+    path = os.path.join(Config.DATA_DIR, f"ppo_{suffix}_results.csv")
+    pd.DataFrame(rows).to_csv(path, index=False)
+    logger.info("Per-method results saved -> %s", path)
+
+
 def save_results_to_csv(all_results: Dict[str, List[Dict]], compare_both: bool):
     """Save results to CSV files."""
     timestamp = time.strftime("%Y%m%d_%H%M%S")
+    # per-method CSVs (used by compute_composite.py)
+    for policy_name, results in all_results.items():
+        _save_per_method(policy_name, results)
     
     if compare_both:
         # Create comparison DataFrame

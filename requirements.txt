@@ -5,8 +5,12 @@ streamlit==1.38.0
 pandas==2.2.2 
 numpy==1.26.4 
 torch==2.4.1 
-stable-baselines3==2.3.2 
-tqdm==4.66.5 
-scikit-learn==1.5.1 
-#shap==0.46.0 
+stable-baselines3==2.3.2
+tqdm==4.66.5
+scikit-learn==1.5.1
+pytorch-lightning>=2.0
+# FastKAN (Kolmogorov-Arnold Networks): install from GitHub since not on PyPI
+#   pip install git+https://github.com/ZiyaoLi/fast-kan.git
+fastkan @ git+https://github.com/ZiyaoLi/fast-kan.git
+#shap==0.46.0
 python-dotenv==1.0.1

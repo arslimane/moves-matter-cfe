@@ -1,0 +1,5 @@
+dataset,coverage,distance,sparsity,implausibility,actionability,train_time_seconds,gen_time_seconds
+breast_cancer,100.0,3.18,3.14,2.18,1.0,268.71,20.62
+diabetes,98.0,58.45,2.07,44.11,1.0,179.86,53.51
+adult,68.0,78283.9,2.97,9154.88,1.0,234.37,766.27
+bank,61.0,3391.84,6.1,735.56,1.0,253.4,1136.21

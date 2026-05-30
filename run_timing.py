@@ -1,8 +1,8 @@
 # Measure counterfactual-generation runtime per method per dataset.
+import logging
 import os
 import re
 import time
-import logging
 import warnings
 
 import numpy as np
@@ -23,7 +23,7 @@ DATASETS = [
 ]
 
 
-def _parse_time(s: str):
+def _parse_time(s):
     # parse "1m31s" / "48s" / "14.2s" into seconds
     if s is None:
         return None
@@ -41,49 +41,74 @@ def _parse_time(s: str):
     return mins * 60 + secs
 
 
-def time_ppo(name, dataset_path, model_path, use_custom):
-    # load a pretrained PPO policy and time generation over N_INSTANCES
-    from PPO_train_custom import train_ppo_for_counterfactuals, generate_counterfactuals, Config
-    ppo_model, env = train_ppo_for_counterfactuals(
-        dataset_path=dataset_path, model_path=model_path,
-        total_timesteps=Config.TOTAL_TIMESTEPS, mode="load",
-        constraints={}, verbose=0, use_custom_policy=use_custom,
-    )
-    save_path = os.path.join("data", f"timing_ppo_{'custom' if use_custom else 'standard'}_{name}.csv")
+def _make_env(dataset_path, model_path):
+    from Classifier_model import load_classifier_with_preprocessing
+    from PPO_env import PPOEnv
+    from PPO_train_custom import Config
+    classifier, label_encoders, scaler = load_classifier_with_preprocessing(dataset_path, model_path)
+    return PPOEnv(dataset_path=dataset_path, model=classifier,
+                  label_encoders=label_encoders, scaler=scaler,
+                  constraints={}, use_random_sampling=False,
+                  max_steps=Config.MAX_STEPS_PER_SAMPLE, verbose=0,
+                  reward_config=Config.REWARD_CONFIG)
+
+
+def _time_sb3(name, dataset_path, model_path, AlgoCls, save_zip, method_label):
+    # load a pretrained SB3 model and time generation over N_INSTANCES
+    from PPO_train_custom import generate_counterfactuals, Config
+    env = _make_env(dataset_path, model_path)
+    model = AlgoCls.load(save_zip, env=env)
+    save_csv = os.path.join("data", f"timing_{method_label.lower().replace('-', '_')}_{name}.csv")
     t0 = time.perf_counter()
     generate_counterfactuals(
-        ppo_model=ppo_model, env=env, dataset_path=dataset_path, save_path=save_path,
+        ppo_model=model, env=env, dataset_path=dataset_path, save_path=save_csv,
         specific_indices=INDICES, max_steps_per_sample=Config.MAX_STEPS_PER_SAMPLE,
         use_mcts=False, verbose=0,
     )
     return time.perf_counter() - t0
 
 
+def time_ppo(name, dataset_path, model_path, use_custom):
+    from PPO_train_custom import train_ppo_for_counterfactuals, generate_counterfactuals, Config
+    ppo_model, env = train_ppo_for_counterfactuals(
+        dataset_path=dataset_path, model_path=model_path,
+        total_timesteps=Config.TOTAL_TIMESTEPS, mode="load",
+        constraints={}, verbose=0, use_custom_policy=use_custom)
+    save_csv = os.path.join("data", f"timing_ppo_{'custom' if use_custom else 'standard'}_{name}.csv")
+    t0 = time.perf_counter()
+    generate_counterfactuals(
+        ppo_model=ppo_model, env=env, dataset_path=dataset_path, save_path=save_csv,
+        specific_indices=INDICES, max_steps_per_sample=Config.MAX_STEPS_PER_SAMPLE,
+        use_mcts=False, verbose=0,
+    )
+    return time.perf_counter() - t0
+
+
+def time_a2c(name, dataset_path, model_path):
+    from stable_baselines3 import A2C
+    return _time_sb3(name, dataset_path, model_path, A2C,
+                     f"a2c_models/a2c_{name}_final.zip", "A2C")
+
+
+def time_dqn(name, dataset_path, model_path):
+    from stable_baselines3 import DQN
+    return _time_sb3(name, dataset_path, model_path, DQN,
+                     f"dqn_models/dqn_{name}_final.zip", "DQN")
+
+
+def time_double_dqn(name, dataset_path, model_path):
+    from policies.double_dqn import DoubleDQN
+    return _time_sb3(name, dataset_path, model_path, DoubleDQN,
+                     f"double_dqn_models/double_dqn_{name}_final.zip", "Double-DQN")
+
+
 def time_mace(name, dataset_path, model_path):
-    # time MACE (run_mace reports its own elapsed seconds)
     from run_mace import run_dataset
     return run_dataset(name, dataset_path, model_path, constraints={}).get("time_seconds")
 
 
-def time_grpo(name, dataset_path, model_path):
-    # train a small GRPO policy then time its generation
-    from GRPO_train import (GRPOTrainer, generate_counterfactuals as grpo_generate, Config as GConfig)
-    from GRPO_env import GRPOEnv
-    from Classifier_model import load_classifier_with_preprocessing
-    model, label_encoders, scaler = load_classifier_with_preprocessing(dataset_path, model_path)
-    env = GRPOEnv(dataset_path=dataset_path, model=model, label_encoders=label_encoders,
-                  scaler=scaler, constraints={}, use_random_sampling=True, max_steps=150, verbose=0)
-    trainer = GRPOTrainer(env, verbose=0)
-    trainer.train(total_iterations=GConfig.GRPO_TOTAL_ITERATIONS)
-    save_path = os.path.join("data", f"timing_grpo_{name}.csv")
-    t0 = time.perf_counter()
-    grpo_generate(trainer=trainer, env=env, dataset_path=dataset_path, save_path=save_path,
-                  specific_indices=INDICES, verbose=0)
-    return time.perf_counter() - t0
-
-
 def recorded_baseline_times():
-    # read CERTIFAI/DiCE times already recorded in comparison_<dataset>.csv
+    # CERTIFAI/DiCE runtimes from older recorded measurements (no FastKAN reruns yet)
     out = {}
     for name in ("breast_cancer", "diabetes", "adult"):
         path = f"comparison_{name}.csv"
@@ -102,29 +127,23 @@ def recorded_baseline_times():
 
 
 def main():
-    # time PPO/MACE (and optionally GRPO), add recorded baselines, save the matrix
     records = []
     for name, dpath, mpath in DATASETS:
-        for use_custom, method in ((True, "PPO-Custom"), (False, "PPO-Standard")):
+        for use_custom, label in ((True, "PPO-Custom"), (False, "PPO-Standard")):
             try:
                 t = time_ppo(name, dpath, mpath, use_custom)
-                logger.info("%s on %s: %.2fs", method, name, t)
-                records.append((method, name, round(t, 2), "measured"))
+                logger.info("%s on %s: %.2fs", label, name, t)
+                records.append((label, name, round(t, 2), "measured"))
             except Exception as e:
-                logger.warning("%s on %s failed: %s", method, name, e)
-        try:
-            t = time_mace(name, dpath, mpath)
-            logger.info("MACE on %s: %.2fs", name, t)
-            records.append(("MACE", name, round(t, 2), "measured"))
-        except Exception as e:
-            logger.warning("MACE on %s failed: %s", name, e)
-        if os.environ.get("TIME_GRPO") == "1":  # GRPO is slow; opt-in
+                logger.warning("%s on %s failed: %s", label, name, e)
+        for label, fn in (("A2C", time_a2c), ("DQN", time_dqn),
+                          ("Double-DQN", time_double_dqn), ("MACE", time_mace)):
             try:
-                t = time_grpo(name, dpath, mpath)
-                logger.info("GRPO on %s: %.2fs", name, t)
-                records.append(("GRPO", name, round(t, 2), "measured"))
+                t = fn(name, dpath, mpath)
+                logger.info("%s on %s: %.2fs", label, name, t)
+                records.append((label, name, round(t, 2), "measured"))
             except Exception as e:
-                logger.warning("GRPO on %s failed: %s", name, e)
+                logger.warning("%s on %s failed: %s", label, name, e)
 
     for (method, name), t in recorded_baseline_times().items():
         records.append((method, name, round(t, 2), "recorded"))
