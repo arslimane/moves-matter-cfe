@@ -1,3 +1,4 @@
+from collections import OrderedDict
 import pandas as pd
 import pytorch_lightning as pl
 import torch
@@ -7,25 +8,29 @@ import torch.nn.functional as F
 from torch.utils.data import TensorDataset, DataLoader
 from pytorch_lightning.callbacks import EarlyStopping
 from sklearn.preprocessing import LabelEncoder
-from fastkan import FastKAN
 import os
 
 
 class Classifier(pl.LightningModule):
-    # FastKAN-based black-box classifier (KAN replaces the prior MLP).
+    # MLP black-box classifier (the model whose decisions we are explaining).
     def __init__(self, in_feats=8, h_size=64, out=2, n_layers=3,
-                 activation_function=nn.ReLU, lr=1e-3, dropout=0.3, weight_decay=1e-4,
-                 grid_min=-2.0, grid_max=2.0, num_grids=8):
+                 activation_function=nn.ReLU, lr=1e-3, dropout=0.3, weight_decay=1e-4):
         super().__init__()
-        # n_layers hidden layers of width h_size, then a final linear to `out`
-        layers_hidden = [in_feats] + [h_size] * n_layers + [out]
-        self.net = FastKAN(layers_hidden=layers_hidden,
-                           grid_min=grid_min, grid_max=grid_max, num_grids=num_grids)
+
+        mlp = OrderedDict([
+            ('mlp1', nn.Linear(in_feats, h_size)),
+            ('activ1', activation_function()),
+            ('dropout1', nn.Dropout(dropout)),
+        ])
+        for i in range(1, n_layers):
+            mlp[f'mlp{i+1}'] = nn.Linear(h_size, h_size)
+            mlp[f'activ{i+1}'] = activation_function()
+            mlp[f'dropout{i+1}'] = nn.Dropout(dropout)
+        mlp['out_projection'] = nn.Linear(h_size, out)
+
+        self.net = nn.Sequential(mlp)
         self.learning_rate = lr
         self.weight_decay = weight_decay
-        # kept for backward-compat with callers that introspect these
-        self.dropout = dropout
-        self.activation = activation_function
 
     def forward(self, x, apply_softmax=False):
         y = self.net(x)

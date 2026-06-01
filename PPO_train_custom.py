@@ -15,6 +15,7 @@ from PPO_env import PPOEnv, PPOMonitorCallback, RewardConfig
 from Classifier_model import Classifier, evaluate_model_on_full_dataset, train_model
 from PPO_MCTS import PPOMCTS
 from CounterfactualPolicy import CounterfactualPolicy
+from policies.kan_policy import KANActorCriticPolicy
 import torch.nn as nn
 import torch as th
 from stable_baselines3.common.utils import get_device
@@ -335,27 +336,40 @@ def initialize_ppo_model(
                 policy_kwargs=policy_kwargs  # Pass custom kwargs
             )
         else:
-            # Original MlpPolicy code
+            # PPO-Standard now uses a FastKAN-based ActorCriticPolicy
             return PPO(
-                policy="MlpPolicy",
+                policy=KANActorCriticPolicy,
                 env=env,
                 learning_rate=Config.LEARNING_RATE_NEW,
-                # ... rest of parameters same as before
+                n_steps=Config.N_STEPS,
+                batch_size=Config.BATCH_SIZE,
+                n_epochs=Config.N_EPOCHS,
+                gamma=Config.GAMMA,
+                gae_lambda=Config.GAE_LAMBDA,
+                clip_range=Config.CLIP_RANGE,
+                clip_range_vf=None,
+                ent_coef=Config.ENT_COEF,
+                vf_coef=Config.VF_COEF,
+                max_grad_norm=Config.MAX_GRAD_NORM,
+                tensorboard_log=logs_dir,
+                verbose=verbose,
             )
 
     if mode == "load":
         if not model_exists:
             raise ValueError(f"No PPO model found at {ppo_model_path}")
         
-        # NEW: Handle custom policy loading
+        # NEW: Handle custom policy loading (KAN-based for both branches)
         custom_objects = {}
         if use_custom_policy:
             custom_objects['policy_class'] = CounterfactualPolicy
             custom_objects['policy_kwargs'] = policy_kwargs
-            
+        else:
+            custom_objects['policy_class'] = KANActorCriticPolicy
+
         model = PPO.load(
-            ppo_model_path, 
-            env=env, 
+            ppo_model_path,
+            env=env,
             tensorboard_log=logs_dir,
             custom_objects=custom_objects if custom_objects else None
         )

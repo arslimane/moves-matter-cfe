@@ -5,6 +5,7 @@ import os
 
 from PPO_train_custom import Config
 from policies.double_dqn import DoubleDQN
+from policies.kan_dqn import KANDQNPolicy
 from run_dqn import DATASETS, run_dataset
 
 logging.basicConfig(level=logging.WARNING)
@@ -17,7 +18,7 @@ TOTAL_TIMESTEPS = Config.TOTAL_TIMESTEPS
 def make_double_dqn(env):
     # same hyperparameters as DQN; only the target computation differs
     return DoubleDQN(
-        "MlpPolicy", env,
+        KANDQNPolicy, env,
         learning_rate=Config.LEARNING_RATE_NEW,
         buffer_size=50_000,
         learning_starts=1_000,

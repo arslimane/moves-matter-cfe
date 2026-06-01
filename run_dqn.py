@@ -10,6 +10,7 @@ from stable_baselines3 import DQN
 from Classifier_model import load_classifier_with_preprocessing
 from PPO_env import PPOEnv
 from PPO_train_custom import Config, generate_counterfactuals
+from policies.kan_dqn import KANDQNPolicy
 from utils import get_metrics
 
 warnings.filterwarnings("ignore")
@@ -30,7 +31,7 @@ DATASETS = [
 def make_dqn(env):
     # SB3 DQN with discrete-action defaults adapted to this env
     return DQN(
-        "MlpPolicy", env,
+        KANDQNPolicy, env,
         learning_rate=Config.LEARNING_RATE_NEW,
         buffer_size=50_000,
         learning_starts=1_000,

@@ -10,6 +10,7 @@ from stable_baselines3 import A2C
 from Classifier_model import load_classifier_with_preprocessing
 from PPO_env import PPOEnv
 from PPO_train_custom import Config, generate_counterfactuals
+from policies.kan_policy import KANActorCriticPolicy
 from utils import get_metrics
 
 warnings.filterwarnings("ignore")
@@ -30,7 +31,7 @@ DATASETS = [
 def train_a2c(env, total_timesteps, save_path):
     # train an SB3 A2C agent on the given env, save and return it
     model = A2C(
-        "MlpPolicy", env,
+        KANActorCriticPolicy, env,
         learning_rate=Config.LEARNING_RATE_NEW,
         n_steps=5,                # A2C default; updates more frequently than PPO
         gamma=Config.GAMMA,

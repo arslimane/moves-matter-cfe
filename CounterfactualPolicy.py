@@ -172,65 +172,31 @@ class CounterfactualNetworkExtractor(nn.Module):
         self.has_continuous = len(continuous_indices) > 0
         self.has_categorical = len(categorical_indices) > 0
         
-        self.feature_encoder = nn.Sequential(
-            nn.Linear(n_features * 2, 256),
-            activation_fn(),
-            nn.LayerNorm(256),
-            nn.Dropout(0.1),
-            nn.Linear(256, 128),
-            activation_fn(),
-            nn.LayerNorm(128),
-            nn.Dropout(0.1),
-            nn.Linear(128, 64),
-            activation_fn()
-        )
-        
-        # === STEP 2: CHANGE TRACKING ===
-        self.change_tracker = nn.Sequential(
-            nn.Linear(n_features, 32),
-            activation_fn(),
-            nn.Linear(32, 16)
-        )
-        
-        # === STEP 3: CONTEXT ENCODING ===
-        self.context_encoder = nn.Sequential(
-            nn.Linear(2, 16),  # steps_normalized + distance
-            activation_fn()
-        )
-        
-        # === STEP 4: ATTENTION MECHANISM ===
+        # NOTE: the MLP-style Linear+activation blocks below are now FastKAN networks.
+        # The roles (feature encoder / change tracker / context / attention / heads)
+        # are preserved; only the function approximator changes.
+        from fastkan import FastKAN
+
+        # === STEP 1: FEATURE ENCODING (KAN) ===
+        self.feature_encoder = FastKAN([n_features * 2, 256, 128, 64])
+
+        # === STEP 2: CHANGE TRACKING (KAN) ===
+        self.change_tracker = FastKAN([n_features, 32, 16])
+
+        # === STEP 3: CONTEXT ENCODING (KAN) ===
+        self.context_encoder = FastKAN([2, 16])
+
+        # === STEP 4: ATTENTION MECHANISM (kept; feed-forward inside is KAN) ===
         combined_dim = 64 + 16 + 16  # feature_encoding + change + context
         self.attention = FeatureAttention(combined_dim, num_heads=4)
-        
-        # === STEP 5: POLICY NETWORK ===
-        policy_layers = []
-        last_dim = combined_dim
-        for layer_size in net_arch['pi']:
-            policy_layers.extend([
-                nn.Linear(last_dim, layer_size),
-                activation_fn(),
-                nn.LayerNorm(layer_size),
-                nn.Dropout(0.1)
-            ])
-            last_dim = layer_size
-        
-        self.policy_net = nn.Sequential(*policy_layers)
-        self.latent_dim_pi = last_dim
-        
-        # === STEP 6: VALUE NETWORK ===
-        value_layers = []
-        last_dim = combined_dim
-        for layer_size in net_arch['vf']:
-            value_layers.extend([
-                nn.Linear(last_dim, layer_size),
-                activation_fn(),
-                nn.LayerNorm(layer_size),
-                nn.Dropout(0.1)
-            ])
-            last_dim = layer_size
-        
-        self.value_net = nn.Sequential(*value_layers)
-        self.latent_dim_vf = last_dim
+
+        # === STEP 5: POLICY NETWORK (KAN) ===
+        self.policy_net = FastKAN([combined_dim] + list(net_arch['pi']))
+        self.latent_dim_pi = net_arch['pi'][-1]
+
+        # === STEP 6: VALUE NETWORK (KAN) ===
+        self.value_net = FastKAN([combined_dim] + list(net_arch['vf']))
+        self.latent_dim_vf = net_arch['vf'][-1]
     
     def _process_features(self, obs: th.Tensor) -> th.Tensor:
         """Process observation into attended features."""
@@ -293,6 +259,7 @@ class FeatureAttention(nn.Module):
     
     def __init__(self, feature_dim: int, num_heads: int = 4):
         super().__init__()
+        from fastkan import FastKAN
         self.attention = nn.MultiheadAttention(
             embed_dim=feature_dim,
             num_heads=num_heads,
@@ -300,12 +267,8 @@ class FeatureAttention(nn.Module):
             dropout=0.1
         )
         self.layer_norm = nn.LayerNorm(feature_dim)
-        self.feed_forward = nn.Sequential(
-            nn.Linear(feature_dim, feature_dim * 2),
-            nn.ReLU(),
-            nn.Dropout(0.1),
-            nn.Linear(feature_dim * 2, feature_dim)
-        )
+        # transformer-style feed-forward, now KAN-based
+        self.feed_forward = FastKAN([feature_dim, feature_dim * 2, feature_dim])
         self.layer_norm2 = nn.LayerNorm(feature_dim)
     
     def forward(self, x: th.Tensor) -> th.Tensor:
