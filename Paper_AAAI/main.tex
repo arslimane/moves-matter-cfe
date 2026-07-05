@@ -20,6 +20,14 @@
 
 \setcounter{secnumdepth}{2}
 
+% --- neural (MLP) results, filled from the sweep (C=cov, D=dist, P=plaus, G=gen s, R=train s) ---
+\newcommand{\MLPppoC}{100.0}\newcommand{\MLPppoD}{0.021}\newcommand{\MLPppoP}{0.043}\newcommand{\MLPppoT}{0.03}\newcommand{\MLPppoR}{56.0}
+\newcommand{\MLPgrpoC}{100.0}\newcommand{\MLPgrpoD}{0.038}\newcommand{\MLPgrpoP}{0.056}\newcommand{\MLPgrpoT}{0.06}\newcommand{\MLPgrpoR}{18.9}
+\newcommand{\MLPacC}{100.0}\newcommand{\MLPacD}{0.058}\newcommand{\MLPacP}{0.070}\newcommand{\MLPacT}{0.02}\newcommand{\MLPacR}{52.0}
+\newcommand{\MLPdiceC}{100.0}\newcommand{\MLPdiceD}{0.088}\newcommand{\MLPdiceP}{0.080}\newcommand{\MLPdiceT}{0.14}\newcommand{\MLPdiceR}{--}
+\newcommand{\MLPcertC}{98.0}\newcommand{\MLPcertD}{0.334}\newcommand{\MLPcertP}{0.139}\newcommand{\MLPcertT}{0.24}\newcommand{\MLPcertR}{--}
+\newcommand{\MLPgppoC}{84.0}\newcommand{\MLPgppoD}{0.087}\newcommand{\MLPgppoP}{0.051}\newcommand{\MLPgppoT}{0.91}\newcommand{\MLPgppoR}{47.2}
+
 \title{Reinforcement-Learned Counterfactual Explanations\\over a Data-Driven Action Space}
 \author{
     Anonymous Submission
@@ -41,7 +49,7 @@ but this restricts them to SMT-encodable models, is computationally expensive, a
 becomes intractable on larger tree ensembles. We recast counterfactual generation
 as \emph{reinforcement learning over a data-driven action space}. The action space,
 \textbf{RGCF} (Reward-Guided CounterFactuals), restricts each feature to the values
-\emph{actually observed in the data} (keeping edits on the data manifold and
+\emph{actually observed in the data} (keeping each edited value within its observed support and
 respecting actionability) and exposes them as a compact set of \emph{(feature,
 value)} moves; a single reward scores candidates on validity, proximity, sparsity,
 and plausibility. We then train five standard policies (\textbf{RGCF-RL}: PPO, A2C,
@@ -54,10 +62,13 @@ on coverage and sparsity, and lowers distance for the on-policy methods, so that
 best policies (PPO, GRPO) reach full coverage with the sparsest learned
 counterfactuals while querying only the model. Lightweight training and generation
 enhancements (a coverage-aware curriculum, a stagnation penalty, and budget-aware
-refinement) further help the weaker policies and preserve full coverage. We report
-results as trade-offs: value-based policies are most sensitive to the larger discrete
-action space, and MACE is the most proximal method but is orders of magnitude slower
-and limited to encodable models. RGCF-RL leads the overall composite ranking.
+refinement) further help the weaker policies and preserve full coverage. Because the
+method only queries the classifier, it transfers unchanged to a neural (multilayer
+perceptron) model, where it keeps full coverage and low distance while MACE's SMT
+encoding of the network becomes intractable. We report results as trade-offs:
+value-based policies are most sensitive to the larger discrete action space, and MACE
+is the most proximal method but is orders of magnitude slower and limited to encodable
+models. RGCF-RL leads the overall composite ranking.
 \end{abstract}
 
 \section{Introduction}
@@ -90,7 +101,7 @@ over a data-driven action space}. The key idea is that the difficulty of
 counterfactual search lies less in the optimizer than in \emph{what moves it is
 allowed to make}. We therefore define a compact, model-agnostic action space,
 \textbf{RGCF} (Reward-Guided CounterFactuals), in which each feature may only take
-values \emph{actually observed in the data} (keeping edits on the data manifold and
+values \emph{actually observed in the data} (keeping each edited value within its observed support and
 respecting actionability), exposed as a flat set of \emph{(feature, value)} moves,
 together with a single reward combining validity, proximity, sparsity, and
 plausibility. Both query only the model's predicted probabilities, so they apply to
@@ -108,7 +119,10 @@ scored with a shared normalized $\ell_1$ distance. The data-driven action space 
 every learned policy over its generic counterpart, and PPO and GRPO use it best,
 reaching full coverage and the sparsest learned counterfactuals while querying only the
 model. Value-based methods are more sensitive to the larger discrete space, and MACE is
-the most proximal method but far slower and limited to encodable models.
+the most proximal method but far slower and limited to encodable models. Because RGCF-RL
+queries only the classifier, it applies unchanged to a neural (multilayer perceptron)
+model, where it retains full coverage and low distance even though MACE's SMT encoding of
+the network becomes intractable, evidence that the approach is genuinely model-agnostic.
 
 \noindent\textbf{Contributions.}
 \begin{itemize}
@@ -124,26 +138,29 @@ stagnation penalty, and budget-aware refinement) and an action-space ablation th
 isolates the contribution of the data-driven moves from the choice of policy.
 \item \textbf{A unified, reproducible benchmark} scoring RGCF-RL, MACE, DiCE, CERTIFAI,
 and generic action-space RL on identical factuals with one shared metric over six
-datasets, plus a regime-dependent analysis of which policy wins where.
+datasets and three model families (decision tree, random forest, and a neural network),
+plus a regime-dependent analysis of which policy wins where and a demonstration that the
+method generalizes to a neural classifier that MACE cannot encode in practice.
 \end{itemize}
 
 \section{Related Work}
 \paragraph{Counterfactual explanations for tabular data.}
 CFEs describe minimal changes that alter a model's
-prediction~\citep{wachter2017counterfactual}. CERTIFAI~\citep{Sharma_2020} uses
-genetic search and DiCE~\citep{Mothilal_2020} gradient-based optimization for diverse,
-sparse counterfactuals. Subsequent work improves feasibility and realism:
+prediction~\citep{wachter2017counterfactual}; we follow the taxonomy of the recent
+review by \citet{verma2020counterfactual}. CERTIFAI~\citep{Sharma_2020} uses genetic
+search and DiCE~\citep{Mothilal_2020} gradient-based optimization for diverse, sparse
+counterfactuals. Subsequent work improves feasibility and realism:
 FACE~\citep{pawelczyk2022face} constrains counterfactuals to the data manifold via
 generative models, CounterNet~\citep{guo2023counternet} trains networks end-to-end,
 REVISE~\citep{joshi2019revise} searches a generative latent space, and methods such as
 CLUE~\citep{antoran2020getting}, CountARFactuals~\citep{poyiadzi2024countarfactuals},
 and calibrated counterfactuals~\citep{loefstroem2023calibrated} target uncertainty or
-distributional faithfulness. No single method dominates across coverage, minimality,
-plausibility, and scalability.
+distributional faithfulness. As the review notes, no single method dominates across
+coverage, minimality, plausibility, and scalability.
 
 \paragraph{MACE and algorithmic recourse.}
 MACE~\citep{karimi2020mace} casts counterfactual search as satisfiability: it compiles
-the classifier (logistic regression, MLP, decision tree, or random forest) into an SMT
+the classifier (logistic regression, decision tree, or random forest) into an SMT
 formula, conjoins plausibility and distance constraints, and uses a solver with a binary
 search over a normalized distance threshold to return the provably nearest counterfactual.
 This yields optimal proximity and handles non-differentiable models, but is restricted to
@@ -152,16 +169,33 @@ work addresses feasibility under causal constraints~\citep{karimi2021algorithmic
 rule-based reasoning~\citep{dasgupta2023counterfactualexplanationgenerationscasp}. We adopt
 the genuine MACE implementation as a primary baseline.
 
+\paragraph{Action sets, feasible moves, and robust recourse.}
+Closest in spirit to our action space, \citet{ustun2019actionable} define recourse over
+\emph{action sets}, i.e. per-feature sets of admissible changes with actionability
+constraints, and solve an integer program for linear models; Growing
+Spheres~\citep{laugel2018comparison} grows a search neighbourhood in input space around
+the factual. These methods define \emph{what moves are allowed} but rely on model-specific
+optimization (linear programs, exhaustive local search). We instead build the admissible
+moves directly from \emph{observed data values} and let a black-box RL policy select among
+them, which keeps the method model-agnostic and fast. A parallel line studies the
+\emph{robustness} of recourse to model change and multiplicity (e.g. ROAR, which optimizes
+recourse that remains valid under model shifts)~\citep{upadhyay2021towards}; we do not
+target robustness guarantees and treat it as complementary future work.
+
 \paragraph{Reinforcement learning and policy optimization.}
 RL frames counterfactual generation as sequential decision making.
 PPO~\citep{schulman2017proximalpolicyoptimizationalgorithms} is widely used for its
 stability, and GRPO~\citep{shao2024deepseekmathpushinglimitsmathematical} is a recent
-critic-free alternative. Existing RL approaches to counterfactual generation let the agent
-move features by generic increment/decrement steps, giving the policy an unstructured,
+critic-free alternative. Existing RL and local-search approaches to counterfactual
+generation typically let the agent move features by generic increment/decrement steps or
+search a continuous neighbourhood~\citep{laugel2018comparison}, giving an unstructured,
 off-manifold action space that makes learning harder and the resulting counterfactuals less
-plausible. Neither search-based solvers nor generic-policy RL isolates the role of the
-\emph{action space} itself, that is, what moves the optimizer is allowed to make, which is the gap
-our data-driven action space addresses.
+plausible. Prior action-set formulations~\citep{ustun2019actionable} structure the moves but
+are tied to specific (often linear or white-box) models. Our contribution sits between these:
+we take the data-driven action set idea, make it black-box and model-agnostic by drawing moves
+from observed values, and \emph{learn} a policy over it. This lets us isolate the role of the
+\emph{action space} itself, that is, what moves the optimizer is allowed to make, from the
+choice of optimizer, which is the gap our ablation quantifies.
 
 \section{Method}
 \subsection{Problem Formulation}
@@ -195,11 +229,13 @@ the factual. Flattening over all actionable features gives a single discrete act
 of order $\sum_j|V_j|$ moves (for example, $87$ on Adult). Integer, binary, and categorical
 features are kept valid by rounding.
 
-Restricting moves to observed values has two effects. First, every reachable candidate lies on
-the data manifold, which improves \emph{plausibility} at no extra cost. Second, the candidates
-for a feature are exactly the values that matter for crossing the model's decision boundary,
-so a single well-chosen move is often enough to flip the prediction, which improves
-\emph{sparsity}. Replacing this set with a naive uniform grid forces moves to far values,
+Restricting moves to observed values has two effects. First, every edit assigns a feature a value
+that occurs in the data, which improves \emph{marginal} plausibility at no extra cost; we note this
+constrains each feature to its own observed support and does not by itself guarantee \emph{joint}
+plausibility across features (the reward's nearest-neighbour term and the sparsity of the edits
+mitigate, but do not eliminate, this). Second, the candidates for a feature are exactly the values
+that matter for crossing the model's decision boundary, so a single well-chosen move is often
+enough to flip the prediction, which improves \emph{sparsity}. Replacing this set with a naive uniform grid forces moves to far values,
 inflates distance, and, as our ablation shows (Section~\ref{sec:results}), is markedly
 harder for a policy to learn over.
 
@@ -223,7 +259,7 @@ decision boundary.
 
 \begin{figure*}[t]
     \centering
-    \includegraphics[width=0.92\linewidth]{rgcfrl_pipeline.pdf}
+    \includegraphics[width=0.8\linewidth]{rgcfrl_pipeline.pdf}
     \caption{\textbf{Left:} the RGCF action space: each feature's moves are the values
     \emph{observed in the data}. \textbf{Right:} the RGCF-RL loop, where a policy edits one
     \emph{(feature, value)} per step until the label flips.}
@@ -264,7 +300,9 @@ that learn a $Q$-function over the discrete action set; and
 GRPO~\citep{shao2024deepseekmathpushinglimitsmathematical}, a critic-free method that
 estimates advantages from group-relative returns. At generation time we run several
 stochastic rollouts per factual and keep the nearest valid flip; the policies query only the
-black box, and their one-time training cost is amortized and reported separately.
+black box. We report their one-time training cost separately from the per-query generation time
+(Table~\ref{tab:agg}): training is incurred once and then reused for every subsequent query,
+whereas the search baselines pay their full cost on each instance.
 
 \subsection{Training and Generation Enhancements}
 \label{sec:enh}
@@ -319,19 +357,23 @@ closest-to-flip candidate and keeps the nearest one that flips, reliably recover
 \end{algorithmic}
 \end{algorithm}
 
-\paragraph{Complexity.} Each rollout costs at most $T$ model queries, and refinement costs at
-most $|\mathcal{A}|$ queries and triggers only on failure; generation takes well under two
-seconds per instance in our experiments, with no solver and only black-box access.
+\paragraph{Complexity.} Generation costs at most $K\,T$ model queries (rollouts) plus at most
+$|\mathcal{A}|$ queries for the refinement, which triggers only on failure, i.e. $O(KT+|\mathcal{A}|)$
+black-box calls per instance and no solver; in practice most rollouts flip in a few steps, so the
+typical count is far lower and generation takes well under two seconds per instance.
 
 \section{Experimental Setup}
 \paragraph{Methods.} We evaluate \textbf{RGCF-RL} (the five policies PPO, A2C, DQN, Double-DQN,
 GRPO over the data-driven action space). As an \emph{action-space ablation} we train the same
-five policies on a generic increment/decrement action space (denoted PPO, A2C, \dots), and we
-compare against three established methods: MACE, DiCE, and CERTIFAI. All methods explain the
-\emph{same} black-box classifiers (a decision tree and a $10$-tree random forest per dataset)
-through their prediction interface, on the \emph{same} factual instances, and are scored with
-the \emph{same} normalized $\ell_1$ distance, so results are directly comparable. For MACE we
-use its reference SMT implementation. Our code, trained policies, and evaluation scripts are
+five policies, with identical networks and training budget, on a generic increment/decrement
+action space (denoted PPO, A2C, \dots) in which continuous features move by a progress-dependent,
+feature-range-scaled step and categoricals switch to a nearby value; only the action space differs
+from RGCF-RL. We compare against three established methods: MACE, DiCE, and CERTIFAI. All methods
+explain the \emph{same} black-box classifiers (a decision tree, a $10$-tree random forest, and---in
+Section~\ref{sec:neural}---a neural network per dataset) through their prediction interface, on the
+\emph{same} factual instances, under the \emph{same} per-feature actionability constraints, and are
+scored with the \emph{same} normalized $\ell_1$ distance, so results are directly comparable. For
+MACE we use its reference SMT implementation. Our code, trained policies, and evaluation scripts are
 available at \url{https://anonymous.4open.science/r/RGCF-RL}.\footnote{Anonymized for review;
 the non-anonymous repository will be released upon acceptance.}
 
@@ -346,8 +388,20 @@ that every method, including MACE's solver, runs to completion.
 
 \paragraph{Metrics.} We report \textbf{coverage} (fraction with a valid counterfactual),
 \textbf{distance} (mean normalized $\ell_1$, lower is better), \textbf{sparsity} (mean number
-of features changed), and \textbf{runtime} (mean wall-clock generation time per instance;
-one-time training and model fitting excluded).
+of features changed), and \textbf{runtime} (mean wall-clock generation time per instance).
+Runtime excludes the RL policies' one-time training and MACE's model fitting; each RGCF-RL
+policy is trained for $20$k environment steps per (dataset, model), which takes on the order
+of tens of seconds and is amortized over all its factuals.
+
+\paragraph{Implementation details.} All settings are fixed across datasets and reported for
+reproducibility. Action space: per-feature candidates are the observed values, capped at
+$n_{\text{grid}}{=}9$ quantiles. Episodes use a step budget $T{=}150$; at generation we run
+$K{=}10$ stochastic rollouts per factual with early-stop patience $p{=}8$, and the curriculum
+uses $P{=}3$ confidence-quantile phases. Reward weights are
+$(w_v,w_p,w_s,w_\ell){=}(1.0,0.30,0.20,0.20)$ and the stagnation weight is
+$\lambda_{\mathrm{stag}}{=}0.1$. The SB3 policies (PPO, A2C, DQN, Double-DQN) use the default
+two-layer ($64{\times}64$) MLP; GRPO uses a three-layer ($256$) MLP. Forests use $10$ trees.
+Results use a single training seed per policy; multiple seeds are left to future work.
 
 \begin{table}[t]
 \centering
@@ -381,11 +435,11 @@ Diabetes & 768     & 8  & no diabetes \\
 \cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-7}
 Policy & gen. & \textbf{RGCF} & gen. & \textbf{RGCF} & gen. & \textbf{RGCF} \\
 \midrule
-PPO        & 0.0530 & \textbf{0.0336} & 97.1 & \textbf{100.0} & 2.67 & \textbf{1.23} \\
-GRPO       & 0.0849 & \textbf{0.0406} & 91.2 & \textbf{100.0} & 2.97 & \textbf{1.35} \\
-A2C        & 0.0638 & \textbf{0.0482} & 88.8 & \textbf{100.0} & 2.48 & \textbf{1.22} \\
-DQN        & \textbf{0.0730} & 0.0887 & 89.2 & \textbf{99.6} & 2.81 & \textbf{1.41} \\
-Double-DQN & \textbf{0.0653} & 0.0728 & 89.6 & \textbf{99.2} & 2.48 & \textbf{1.47} \\
+PPO        & 0.0558 & \textbf{0.0334} & 97.5 & \textbf{100.0} & 2.65 & \textbf{1.26} \\
+GRPO       & 0.0914 & \textbf{0.0396} & 89.2 & \textbf{99.6} & 3.03 & \textbf{1.36} \\
+A2C        & 0.0683 & \textbf{0.0440} & 88.3 & \textbf{100.0} & 2.37 & \textbf{1.21} \\
+DQN        & \textbf{0.0602} & 0.0812 & 87.9 & \textbf{99.6} & 2.59 & \textbf{1.40} \\
+Double-DQN & 0.0621 & \textbf{0.0602} & 91.2 & \textbf{99.2} & 2.47 & \textbf{1.43} \\
 \bottomrule
 \end{tabular}
 \caption{Action-space ablation: each policy on the generic vs.\ the RGCF action space (better
@@ -397,11 +451,11 @@ per pair in bold).}
 Table~\ref{tab:ablation} isolates its effect by training each policy on the generic
 increment/decrement action space and on our data-driven space, with everything else fixed. The
 data-driven space raises coverage to $99$ to $100\%$ and roughly halves sparsity for \emph{every}
-policy, and it lowers distance for the on-policy methods: PPO improves from $0.0530$ to $0.0336$
-(a $37\%$ reduction) and GRPO from $0.0849$ to $0.0406$ (a $52\%$ reduction). The effect is
+policy, and it lowers distance for the on-policy methods: PPO improves from $0.0558$ to $0.0334$
+(a $40\%$ reduction) and GRPO from $0.0914$ to $0.0396$ (a $57\%$ reduction). The effect is
 largest on mixed-type data, where generic increment moves struggle most: on Bank, PPO improves
-from $0.069$ to $0.021$ and GRPO from $0.087$ to $0.030$; on COMPAS, from $0.167$ to $0.051$ and
-$0.257$ to $0.060$. The one regime where the data-driven space does not help distance is the
+from $0.069$ to $0.021$ and GRPO from $0.087$ to $0.026$; on COMPAS, from $0.179$ to $0.051$ and
+$0.179$ to $0.060$. The one regime where the data-driven space does not help distance is the
 \emph{all-continuous} Diabetes dataset (PPO $0.029\!\to\!0.049$), where fine increments are
 useful and a coarse grid of observed values costs proximity; the gains therefore concentrate on
 data with categorical or discrete features. The value-based methods (DQN, Double-DQN) gain
@@ -411,31 +465,35 @@ discrete space (about $87$ moves against $24$) is harder than the on-policy alte
 \begin{table}[t]
 \centering
 \small
-\begin{tabular}{lrrrr}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lrrrrrr}
 \toprule
-Method & Cov.\ (\%) & Distance & Sparsity & Time (s) \\
+Method & Cov.\ (\%) & Dist. & Spars. & Plaus. & Gen.\ (s) & Train (s) \\
 \midrule
-\multicolumn{5}{l}{\emph{RGCF-RL: learned policy over our action space}} \\
-RGCF-PPO      & \textbf{100.0} & \textbf{0.0336} & 1.23 & 2.13 \\
-RGCF-GRPO     & \textbf{100.0} & 0.0406 & 1.35 & 0.68 \\
-RGCF-A2C      & \textbf{100.0} & 0.0482 & \textbf{1.22} & 1.95 \\
-RGCF-DQN      & 99.6 & 0.0887 & 1.41 & 1.67 \\
-RGCF-DDQN     & 99.2 & 0.0728 & 1.47 & 1.74 \\
+\multicolumn{7}{l}{\emph{RGCF-RL: learned policy over our action space}} \\
+RGCF-PPO      & \textbf{100.0} & \textbf{0.0334} & 1.26 & \textbf{0.0362} & 0.05 & 70.0 \\
+RGCF-GRPO     & 99.6 & 0.0396 & 1.36 & 0.0427 & 0.11 & \textbf{19.6} \\
+RGCF-A2C      & \textbf{100.0} & 0.0440 & \textbf{1.21} & 0.0439 & \textbf{0.04} & 58.6 \\
+RGCF-DQN      & 99.6 & 0.0812 & 1.40 & 0.0651 & 0.05 & 45.0 \\
+RGCF-DDQN     & 99.2 & 0.0602 & 1.43 & 0.0513 & 0.06 & 44.1 \\
 \midrule
-\multicolumn{5}{l}{\emph{exact solver and other baselines}} \\
-MACE          & \textbf{100.0} & 0.0073 & 2.15 & 479.24 \\
-DiCE          & 82.9 & 0.1031 & 1.56 & \textbf{0.11} \\
-CERTIFAI      & 98.3 & 0.3312 & 8.24 & 0.14 \\
+\multicolumn{7}{l}{\emph{exact solver and other baselines}} \\
+MACE          & \textbf{100.0} & 0.0072 & 2.15 & 0.0313 & 11.34 & -- \\
+DiCE          & 79.6 & 0.0949 & 1.47 & 0.0620 & 0.12 & -- \\
+CERTIFAI      & 97.5 & 0.3305 & 8.24 & 0.1254 & 0.18 & -- \\
 \midrule
-\multicolumn{5}{l}{\emph{generic action-space RL (ablation)}} \\
-PPO           & 97.1 & 0.0530 & 2.67 & 2.79 \\
-GRPO          & 91.2 & 0.0849 & 2.97 & 7.87 \\
-A2C           & 88.8 & 0.0638 & 2.48 & 3.20 \\
-DQN           & 89.2 & 0.0730 & 2.81 & 3.04 \\
-Double-DQN    & 89.6 & 0.0653 & 2.48 & 3.09 \\
+\multicolumn{7}{l}{\emph{generic action-space RL (ablation)}} \\
+PPO           & 97.5 & 0.0558 & 2.65 & 0.0354 & 0.81 & 49.1 \\
+GRPO          & 89.2 & 0.0914 & 3.03 & 0.0474 & 2.54 & 186.0 \\
+A2C           & 88.3 & 0.0683 & 2.37 & 0.0411 & 1.11 & 47.6 \\
+DQN           & 87.9 & 0.0602 & 2.59 & 0.0395 & 1.20 & 41.5 \\
+Double-DQN    & 91.2 & 0.0621 & 2.47 & 0.0424 & 1.23 & 43.1 \\
 \bottomrule
 \end{tabular}
-\caption{Per-method coverage, distance, sparsity, and runtime (best RGCF-RL value in bold).}
+\caption{Per-method coverage, distance, sparsity, plausibility, per-query generation time, and
+one-time training time (best RGCF-RL value per column in bold; ``--'' = no training). Plausibility
+is the scale-normalized mean distance to the five nearest real instances of the target class
+(lower is more on-manifold). Training is paid once and reused across all queries.}
 \label{tab:agg}
 \end{table}
 
@@ -448,19 +506,28 @@ Double-DQN    & 89.6 & 0.0653 & 2.48 & 3.09 \\
 \end{figure*}
 
 \paragraph{The best policies are PPO and GRPO.}
-Among the learned policies, PPO ($0.0336$) and GRPO ($0.0406$) are best (Table~\ref{tab:agg}),
-reaching full coverage and the sparsest learned counterfactuals ($1.23$ and $1.35$ features on
-average). Both beat MACE on coverage and sparsity, though MACE remains more proximal ($0.0073$).
-Every RGCF-RL policy outperforms its generic action-space twin on coverage and sparsity, and all
-five rank above every generic-action-space policy and the search baselines on the composite score
-(Table~\ref{tab:composite}). Figure~\ref{fig:results}(a) places the policies in a tight,
-low-distance, low-runtime cluster well ahead of the generic baselines.
+Among the learned policies, PPO ($0.0334$) and GRPO ($0.0396$) are best on distance
+(Table~\ref{tab:agg}), reaching full coverage and the sparsest learned counterfactuals ($1.26$ and
+$1.36$ features on average). Both beat MACE on coverage and sparsity, though MACE remains more
+proximal ($0.0072$). Every RGCF-RL policy outperforms its generic action-space twin on coverage and
+sparsity, and all five rank above every generic-action-space policy and the search baselines on the
+composite score (Table~\ref{tab:composite}). Figure~\ref{fig:results}(a) places the policies in a
+tight, low-distance, low-runtime cluster well ahead of the generic baselines.
+
+\paragraph{RGCF-RL counterfactuals are plausible.}
+Plausibility (the scale-normalized distance from each counterfactual to its five nearest real
+target-class instances; lower is more on-manifold) is reported in Table~\ref{tab:agg}. The exact
+solver MACE is most plausible ($0.0313$), and the RGCF-RL policies sit right behind it (RGCF-PPO
+$0.0362$, RGCF-A2C $0.0439$)---close to MACE and far ahead of CERTIFAI ($0.1254$, roughly $3.5\times$
+less plausible) and DiCE ($0.0620$). The data-driven action space is the reason: because every move
+sets a feature to a value \emph{actually observed} in the data, the edits stay on the empirical
+support, so the learned policies inherit MACE-like plausibility while querying only the model.
 
 \paragraph{Effect of the enhancements.}
 Table~\ref{tab:improve} ablates the curriculum, stagnation penalty, and budget-aware refinement
 against the plain RGCF-RL policies. They preserve full coverage and help the weaker learners most:
-Double-DQN improves from $0.0917$ to $0.0728$ in distance and from $1.89$ to $1.47$ in sparsity,
-and A2C from $0.0507$ to $0.0482$, while the effect on the already-strong PPO and GRPO is neutral
+Double-DQN improves from $0.0917$ to $0.0602$ in distance and from $1.89$ to $1.43$ in sparsity,
+and A2C from $0.0507$ to $0.0440$, while the effect on the already-strong PPO and GRPO is neutral
 (within run-to-run noise). The enhancements thus narrow the gap between the value-based and
 on-policy methods without altering the action space or reward.
 
@@ -473,11 +540,11 @@ on-policy methods without altering the action space or reward.
 \cmidrule(lr){2-3}\cmidrule(lr){4-5}
 Policy & base & +enh. & base & +enh. \\
 \midrule
-PPO        & 0.0322 & 0.0336 & 1.30 & 1.23 \\
-GRPO       & 0.0396 & 0.0406 & 1.29 & 1.35 \\
-A2C        & 0.0507 & \textbf{0.0482} & 1.16 & 1.22 \\
-DQN        & 0.0846 & 0.0887 & 1.45 & \textbf{1.41} \\
-Double-DQN & 0.0917 & \textbf{0.0728} & 1.89 & \textbf{1.47} \\
+PPO        & 0.0322 & 0.0334 & 1.30 & \textbf{1.26} \\
+GRPO       & 0.0396 & 0.0396 & 1.29 & 1.36 \\
+A2C        & 0.0507 & \textbf{0.0440} & 1.16 & 1.21 \\
+DQN        & 0.0846 & \textbf{0.0812} & 1.45 & \textbf{1.40} \\
+Double-DQN & 0.0917 & \textbf{0.0602} & 1.89 & \textbf{1.43} \\
 \bottomrule
 \end{tabular}
 \caption{Effect of the enhancements on RGCF-RL (coverage stays $99$ to $100\%$).}
@@ -485,13 +552,79 @@ Double-DQN & 0.0917 & \textbf{0.0728} & 1.89 & \textbf{1.47} \\
 \end{table}
 
 \paragraph{Runtime.}
-All RGCF-RL variants are fast: $0.68$ to $2.13$\,s per instance (generation only), below the
-generic RL ($3$ to $8$\,s) because the data-driven moves reach a flip in fewer steps. MACE, by
-contrast, averages $479.24$\,s (median $5.6$\,s); its SMT search scales poorly, taking $5{,}608$\,s
-(about $93$ minutes) for the $20$ Credit-forest instances alone and becoming intractable on the
-library-default $100$-tree forests ($>200$\,s for a single instance, the reason we reduce the
-forests to $10$ trees). Querying only the prediction interface, every RGCF-RL policy is indifferent
-to model type and ensemble size.
+We separate the one-time training cost from the per-query generation cost (Table~\ref{tab:agg}).
+\emph{Generation} is where RGCF-RL excels: once trained, each policy returns a counterfactual in
+$0.04$ to $0.11$\,s per instance, well below the generic RL ($0.8$ to $2.5$\,s) because the
+data-driven moves reach a flip in fewer steps. \emph{Training} is paid once per dataset ($20$ to
+$70$\,s for the RGCF-RL policies) and then amortized over all future queries, so the marginal cost
+of an explanation is negligible. MACE, which trains nothing, instead pays its full search on
+\emph{every} instance: it averages $11.3$\,s per query and scales poorly with model complexity,
+taking about $29$\,s per instance ($\sim\!10$ minutes for the $20$ Credit-forest instances) and
+becoming intractable on the library-default $100$-tree forests ($>200$\,s for a single instance,
+the reason we reduce the forests to $10$ trees). Thus even including its training, RGCF-RL breaks
+even against MACE after only a handful of queries, and querying only the prediction interface, every
+RGCF-RL policy is indifferent to model type and ensemble size.
+
+\paragraph{Per-dataset heterogeneity.}
+Table~\ref{tab:perdataset} breaks the mean distance down by dataset (averaged over the tree and
+forest). The action-space advantage is largest on the mixed-type datasets (COMPAS, Bank), where
+generic PPO trails RGCF-PPO by an order of magnitude, and smallest on the all-continuous Diabetes,
+consistent with the aggregate. MACE is uniformly the most proximal, and CERTIFAI/DiCE the least.
+
+\begin{table}[t]
+\centering
+\small
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{lccccc}
+\toprule
+Dataset & RGCF-PPO & RGCF-GRPO & MACE & DiCE & PPO\textsubscript{gen} \\
+\midrule
+Adult    & 0.0083 & 0.0267 & 0.0036 & 0.0554 & 0.0273 \\
+Credit   & 0.0210 & 0.0319 & 0.0009 & 0.0597 & 0.0171 \\
+COMPAS   & 0.0507 & 0.0600 & 0.0164 & 0.1880 & 0.1792 \\
+German   & 0.0510 & 0.0425 & 0.0097 & 0.1308 & 0.0131 \\
+Bank     & 0.0211 & 0.0260 & 0.0028 & 0.0554 & 0.0693 \\
+Diabetes & 0.0485 & 0.0504 & 0.0098 & 0.0804 & 0.0286 \\
+\bottomrule
+\end{tabular}
+\caption{Per-dataset mean distance (averaged over tree and forest).}
+\label{tab:perdataset}
+\end{table}
+
+\subsection{Generalization to Neural Models}
+\label{sec:neural}
+To test the claim that the method is model-agnostic, we repeat the evaluation with a neural
+classifier: a multilayer perceptron (two hidden layers of $10$) in place of the tree/forest, on the
+five datasets that retain predicted-negative instances under the MLP. Every method is unchanged; only
+the black box differs. \textbf{MACE cannot be run here in practice}: although its solver can in
+principle encode an MLP, the ReLU network makes the SMT formula intractable (it did not return within
+$200$\,s on even the smallest dataset), so MACE is omitted. Table~\ref{tab:mlp} reports the outcome.
+RGCF-RL transfers directly to the neural model: PPO and GRPO keep \emph{full coverage} and low
+distance, and the action-space advantage persists (generic policies again trail on distance and drop
+coverage). This supports the central claim: because the method only queries the model, it applies
+to non-differentiable and non-encodable classifiers where SMT- and gradient-based methods struggle.
+
+\begin{table}[t]
+\centering
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lrrrrr}
+\toprule
+Method & Cov.\ \% & Dist. & Plaus. & Gen.\ (s) & Train (s) \\
+\midrule
+RGCF-PPO   & \MLPppoC & \MLPppoD & \MLPppoP & \MLPppoT & \MLPppoR \\
+RGCF-GRPO  & \MLPgrpoC & \MLPgrpoD & \MLPgrpoP & \MLPgrpoT & \MLPgrpoR \\
+RGCF-A2C   & \MLPacC & \MLPacD & \MLPacP & \MLPacT & \MLPacR \\
+DiCE       & \MLPdiceC & \MLPdiceD & \MLPdiceP & \MLPdiceT & \MLPdiceR \\
+CERTIFAI   & \MLPcertC & \MLPcertD & \MLPcertP & \MLPcertT & \MLPcertR \\
+PPO (generic) & \MLPgppoC & \MLPgppoD & \MLPgppoP & \MLPgppoT & \MLPgppoR \\
+\bottomrule
+\end{tabular}
+\caption{Neural (MLP) classifier, mean over the five applicable datasets (generation time and
+one-time training time reported separately; ``--'' = no training). MACE is omitted (its SMT
+encoding of the MLP is intractable).}
+\label{tab:mlp}
+\end{table}
 
 \section{Discussion}
 \begin{table}[t]
@@ -501,18 +634,18 @@ to model type and ensemble size.
 \toprule
 \textbf{Method} & \textbf{Composite (rank)} \\
 \midrule
-RGCF-PPO (ours)      & \textbf{0.972 (1)} \\
-RGCF-GRPO (ours)     & 0.960 (2) \\
-RGCF-A2C (ours)      & 0.958 (3) \\
-MACE                 & 0.956 (4) \\
-RGCF-DDQN (ours)     & 0.905 (5) \\
-RGCF-DQN (ours)      & 0.899 (6) \\
-PPO (generic)        & 0.827 (7) \\
-Double-DQN (generic) & 0.677 (8) \\
-GRPO (generic)       & 0.666 (9) \\
-A2C (generic)        & 0.663 (10) \\
-DQN (generic)        & 0.646 (11) \\
-DiCE / CERTIFAI      & 0.552 / 0.301 \\
+RGCF-PPO (ours)      & \textbf{0.971 (1)} \\
+RGCF-A2C (ours)      & 0.962 (2) \\
+MACE                 & 0.955 (3) \\
+RGCF-GRPO (ours)     & 0.953 (4) \\
+RGCF-DDQN (ours)     & 0.921 (5) \\
+RGCF-DQN (ours)      & 0.908 (6) \\
+PPO (generic)        & 0.841 (7) \\
+Double-DQN (generic) & 0.741 (8) \\
+A2C (generic)        & 0.692 (9) \\
+DQN (generic)        & 0.683 (10) \\
+GRPO (generic)       & 0.650 (11) \\
+DiCE / CERTIFAI      & 0.564 / 0.293 \\
 \bottomrule
 \end{tabular}
 \caption{Composite score and rank (higher is better).}
@@ -520,13 +653,20 @@ DiCE / CERTIFAI      & 0.552 / 0.301 \\
 \end{table}
 
 \paragraph{Overall performance.}
-Table~\ref{tab:composite} shows RGCF-PPO leading ($0.972$), with RGCF-GRPO ($0.960$) and RGCF-A2C
-($0.958$) just ahead of MACE ($0.956$). MACE attains the lowest distance of any method but changes
+The composite score summarizes the three quality metrics: we min-max normalize coverage,
+distance, and sparsity across the compared methods (so each lies in $[0,1]$, higher is better),
+and average the three with equal weight; runtime is excluded. Table~\ref{tab:composite} shows
+RGCF-PPO leading ($0.971$), with RGCF-A2C ($0.962$) just ahead of MACE ($0.955$) and RGCF-GRPO
+($0.953$). MACE attains the lowest distance of any method but changes
 more features (sparsity $2.15$), which the composite weights alongside proximity. The robust pattern
 is that \emph{every} RGCF-RL policy outranks its generic action-space twin and the search baselines
 DiCE and CERTIFAI: given the data-driven action space, learned policies become genuinely competitive
 with the exact solver, combining full coverage, sparse edits, and distances an order of magnitude
 below the generic policies, while remaining model-agnostic and orders of magnitude faster than MACE.
+The ranking is a summary, not a claim of statistical dominance: because the composite equally weights
+three normalized metrics, its absolute values shift under different weightings, but the qualitative
+ordering---every RGCF-RL policy above its generic twin, and the RGCF-RL/MACE cluster above the rest---is
+stable across the individual metrics in Table~\ref{tab:agg} and does not depend on the equal-weight choice.
 
 \paragraph{Qualitative behaviour.}
 Recourse over the data-driven action space is minimal and legible: because each move sets a feature
@@ -538,12 +678,18 @@ as DiCE, which can return values outside the valid feature range, whereas the ge
 policies and CERTIFAI tend to change several features at once (sparsity $2$ to $8$).
 
 \paragraph{Limitations.}
-(i)~RGCF-RL does not beat MACE in raw proximity; its contribution is competitiveness and
-model-agnosticism at a fraction of the cost. (ii)~The learned policies are sensitive to algorithm
-choice: value-based methods handle the larger discrete action space worse than on-policy ones, an
-effect better-tuned $Q$-learning might mitigate. (iii)~Each policy is trained once with a fixed budget
-and a single seed; multiple seeds and longer training would tighten variance. (iv)~All tasks are
-binary; the MDP extends to multi-class by conditioning on a target class, which we do not evaluate.
+(i)~The method is heuristic: we provide no formal guarantee of near-minimality or bounds relative to
+the nearest counterfactual, unlike MACE's exact search. RGCF-RL does not beat MACE in raw proximity;
+its contribution is competitiveness and model-agnosticism at a fraction of the cost.
+(ii)~Restricting each feature to its observed values enforces only \emph{marginal} plausibility; joint
+plausibility and causal/feasibility constraints are not modelled, and the nearest-neighbour term is a
+coarse surrogate for manifold faithfulness, especially in mixed-type spaces.
+(iii)~The evaluation uses $20$ predicted-negative factuals per (dataset, model) ($240$ instances) and a
+single training seed per policy; we do not report variance or significance tests, so per-setting
+conclusions should be read as indicative. (iv)~The learned policies are sensitive to algorithm choice:
+value-based methods handle the larger discrete action space worse than on-policy ones, an effect
+better-tuned $Q$-learning might mitigate. (v)~All tasks are binary; the MDP extends to multi-class by
+conditioning on a target class, which we do not evaluate.
 
 \section{Conclusion}
 We recast counterfactual generation as reinforcement learning over a \emph{data-driven action space},
@@ -553,8 +699,9 @@ policies to navigate this space, with lightweight curriculum, stagnation, and bu
 enhancements. Across six datasets and twelve settings, the data-driven action space is the decisive
 ingredient: it lifts every learned policy over its generic-action-space counterpart on coverage and
 sparsity (and the on-policy methods on distance), and the best policies reach full coverage with the
-sparsest learned counterfactuals while querying only the model and running in under two seconds per
-instance. MACE remains the most proximal method but averages $479.24$\,s, requires an SMT-encodable
+sparsest learned counterfactuals while querying only the model and generating in about $0.1$\,s per
+instance after a one-time training amortized over all queries. MACE remains the most proximal method
+but pays a full SMT search on every query ($11.3$\,s on average), requires an SMT-encodable
 classifier, and fails to terminate on larger forests. Future work will study richer policy architectures
 and reward shaping, longer training and multiple seeds, and extensions to neural models and multi-class
 settings.

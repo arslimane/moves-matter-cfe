@@ -64,7 +64,7 @@ class SklearnTorchModel:
 
 class MaceTask:
     def __init__(self, dataset_name, model_class, n_factuals=25, gen_cf_for="neg_only"):
-        assert model_class in {"tree", "forest"}, "bridge supports non-hot tree/forest"
+        assert model_class in {"tree", "forest", "mlp"}, "bridge supports non-hot tree/forest/mlp"
         self.dataset_name = dataset_name
         self.model_class = model_class
         self.norm_type = "one_norm"
@@ -82,6 +82,14 @@ class MaceTask:
             X_train, _, y_train, _ = self.dataset_obj.getTrainTestSplit()
             self.sklearn_model = RandomForestClassifier(
                 n_estimators=FOREST_N_ESTIMATORS, random_state=0).fit(X_train, y_train)
+        elif model_class == "mlp":
+            # A neural (multi-layer perceptron) classifier to test generality on a
+            # non-tree model: MACE still encodes it (isinstance MLPClassifier) and every
+            # model-agnostic method uses only predict/predict_proba.
+            from sklearn.neural_network import MLPClassifier
+            X_train, _, y_train, _ = self.dataset_obj.getTrainTestSplit()
+            self.sklearn_model = MLPClassifier(
+                hidden_layer_sizes=(10, 10), max_iter=500, random_state=0).fit(X_train, y_train)
         else:
             self.sklearn_model = loadModel.loadModelForDataset(
                 model_class, dataset_name, experiment_folder_name=None)
@@ -112,6 +120,14 @@ class MaceTask:
         # Per-feature bounds (for clipping / search ranges).
         self.lower = {c: self.dataset_obj.attributes_kurz[c].lower_bound for c in self.input_cols}
         self.upper = {c: self.dataset_obj.attributes_kurz[c].upper_bound for c in self.input_cols}
+
+        # Plausibility scaffolding: per-feature range + real instances of the class
+        # the counterfactuals flip TO (neg factuals -> positive target, and vice versa).
+        self._range = np.array([max(self.upper[c] - self.lower[c], 1e-9)
+                                for c in self.input_cols], dtype=float)
+        target_cls = 0 if gen_cf_for == "pos_only" else 1
+        dfk = self.dataset_obj.data_frame_kurz
+        self._plaus_ref = dfk[dfk[self.output_col] == target_cls][self.input_cols].values.astype(float)
 
     # ----- data export for env-based methods -------------------------------
     def write_env_csv(self, path):

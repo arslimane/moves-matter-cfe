@@ -22,6 +22,7 @@ sys.path.insert(0, os.path.join(ROOT, "CounterFactualExplanations_clean"))
 from bridge import MaceTask          # noqa: E402
 from generic_task import GenericTask, REGISTRY  # noqa: E402
 from our_method import RGCF          # noqa: E402
+from metrics import build_row        # noqa: E402
 
 
 def make_task(ds, mc, n_factuals):
@@ -41,14 +42,7 @@ def evaluate(task, name, generate_fn):
     for sid in range(len(task.factuals)):
         factual = task.factuals.iloc[sid][cols].values.astype(float)
         cf, found, secs = generate_fn(factual)
-        if found and cf is not None:
-            dist = task.mace_distance(factual, cf)
-            nchg = int(np.sum(np.asarray(factual) != np.asarray(cf)))
-        else:
-            dist, nchg = np.nan, np.nan
-        rows.append(dict(method=name, dataset=task.dataset_name, model=task.model_class,
-                         sample=sid, found=int(bool(found)), distance=dist,
-                         sparsity=nchg, time=secs))
+        rows.append(build_row(task, name, sid, factual, cf, found, secs))
     return rows
 
 
@@ -157,16 +151,27 @@ def main():
             except Exception as e:
                 print(f"  [skip task] {ds}/{mc}: {e}")
                 continue
+            if len(task.factuals) == 0:
+                print(f"  [skip task] {ds}/{mc}: no negative-class instances under this model")
+                continue
             for method in args.methods:
                 if method not in DRIVERS:
                     print(f"  [skip] unknown method {method}")
                     continue
                 t0 = time.perf_counter()
-                rows = DRIVERS[method](task)
+                try:
+                    rows = DRIVERS[method](task)
+                except Exception as e:
+                    print(f"  [skip] {method} on {ds}/{mc}: {repr(e)[:80]}")
+                    continue
                 all_rows.extend(rows)
                 cov = np.mean([r["found"] for r in rows])
-                dist = np.nanmean([r["distance"] for r in rows]) if any(r["found"] for r in rows) else float("nan")
+                found_any = any(r["found"] for r in rows)
+                dist = np.nanmean([r["distance"] for r in rows]) if found_any else float("nan")
+                plaus = np.nanmean([r.get("plausibility", np.nan) for r in rows]) if found_any else float("nan")
+                train = max((r.get("train_time", 0.0) for r in rows), default=0.0)
                 print(f"  {method:8s} coverage={cov*100:5.1f}%  mean_dist={dist:.4f}  "
+                      f"plausibility={plaus:.4f}  train={train:.1f}s  "
                       f"total={time.perf_counter()-t0:.1f}s", flush=True)
 
     per_sample_path = os.path.join(args.out, "compare_per_sample.csv")
@@ -179,13 +184,18 @@ def main():
         per_sample = new
     per_sample.to_csv(per_sample_path, index=False)
 
-    summary = (per_sample.groupby(["dataset", "model", "method"])
-               .agg(n=("found", "size"),
-                    coverage_pct=("found", lambda s: round(100 * s.mean(), 2)),
-                    mean_distance=("distance", lambda s: round(float(np.nanmean(s)), 4) if s.notna().any() else np.nan),
-                    mean_sparsity=("sparsity", lambda s: round(float(np.nanmean(s)), 2) if s.notna().any() else np.nan),
-                    mean_time_s=("time", lambda s: round(float(np.mean(s)), 3)))
-               .reset_index())
+    nanmean = lambda s, nd: round(float(np.nanmean(s)), nd) if s.notna().any() else np.nan
+    agg = dict(n=("found", "size"),
+               coverage_pct=("found", lambda s: round(100 * s.mean(), 2)),
+               mean_distance=("distance", lambda s: nanmean(s, 4)),
+               mean_sparsity=("sparsity", lambda s: nanmean(s, 2)),
+               mean_time_s=("time", lambda s: round(float(np.mean(s)), 3)))
+    if "plausibility" in per_sample.columns:
+        agg["mean_plausibility"] = ("plausibility", lambda s: nanmean(s, 4))
+    if "train_time" in per_sample.columns:
+        # one-time policy-training cost (constant per task; 0 for search methods)
+        agg["train_time_s"] = ("train_time", lambda s: round(float(np.nanmean(s)), 3) if s.notna().any() else 0.0)
+    summary = (per_sample.groupby(["dataset", "model", "method"]).agg(**agg).reset_index())
     summary.to_csv(os.path.join(args.out, "compare_summary.csv"), index=False)
     print("\n" + summary.to_string(index=False))
     print(f"\nSaved -> {os.path.join(args.out, 'compare_summary.csv')}")

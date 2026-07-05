@@ -32,4 +32,8 @@ for model in ["tree", "forest"]:
     block(model, "coverage_pct", lambda v: f"{v:.0f}%")
     block(model, "mean_distance", lambda v: f"{v:.4f}")
     block(model, "mean_sparsity", lambda v: f"{v:.2f}")
+    if "mean_plausibility" in df.columns:
+        block(model, "mean_plausibility", lambda v: f"{v:.4f}")
     block(model, "mean_time_s", lambda v: f"{v:.2f}s")
+    if "train_time_s" in df.columns:
+        block(model, "train_time_s", lambda v: f"{v:.1f}s")

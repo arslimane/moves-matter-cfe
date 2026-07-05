@@ -10,6 +10,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, os.path.join(ROOT, "CounterFactualExplanations_clean", "CERTIFAI"))
 
+from metrics import build_row  # noqa: E402
+
 
 class _ProbaModel:
     """CERTIFAI(pytorch=False) calls model.predict(X) and argmaxes -> give it proba."""
@@ -26,14 +28,7 @@ def _rows(task, name, results):
     out = []
     for sid, (found, cf, secs) in enumerate(results):
         factual = task.factuals.iloc[sid][cols].values.astype(float)
-        if found and cf is not None:
-            dist = task.mace_distance(factual, cf)
-            nchg = int(np.sum(np.asarray(factual) != np.asarray(cf)))
-        else:
-            dist, nchg = np.nan, np.nan
-        out.append(dict(method=name, dataset=task.dataset_name, model=task.model_class,
-                        sample=sid, found=int(bool(found)), distance=dist,
-                        sparsity=nchg, time=secs))
+        out.append(build_row(task, name, sid, factual, cf, found, secs))
     return out
 
 

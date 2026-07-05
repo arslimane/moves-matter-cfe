@@ -19,6 +19,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, os.path.join(ROOT, "CounterFactualExplanations_clean"))
 
+from metrics import build_row  # noqa: E402
+
 
 class GymnasiumAdapter(gym.Env):
     """Wrap the project's old-gym PPOEnv to the gymnasium 5-tuple API for SB3."""
@@ -102,15 +104,8 @@ def run_rl(task, algo="ppo", total_timesteps=20000, max_steps=150, tries=10, see
                         best_d, best_cf = d, cf
                     break
         secs = time.perf_counter() - t1
-        found = best_cf is not None
-        if found:
-            dist = task.mace_distance(factual, best_cf)
-            nchg = int(np.sum(np.asarray(factual) != np.asarray(best_cf)))
-        else:
-            dist, nchg = np.nan, np.nan
-        rows.append(dict(method=algo, dataset=task.dataset_name, model=task.model_class,
-                         sample=sid, found=int(found), distance=dist, sparsity=nchg,
-                         time=secs + train_time / len(task.factuals)))
+        rows.append(build_row(task, algo, sid, factual, best_cf,
+                              best_cf is not None, secs, train_time))
     return rows
 
 
@@ -234,16 +229,8 @@ def run_rgcfrl(task, algo="ppo", total_timesteps=20000, max_steps=150, tries=10,
             if cf is not None:
                 best_cf, best_d = cf, task.mace_distance(inner.original_features, cf)
         secs = time.perf_counter() - t1
-        found = best_cf is not None
-        if found:
-            dist = task.mace_distance(factual, best_cf)
-            nchg = int(np.sum(np.asarray(factual) != np.asarray(best_cf)))
-        else:
-            dist, nchg = np.nan, np.nan
-        rows.append(dict(method=f"rgcfrl_{algo}", dataset=task.dataset_name,
-                         model=task.model_class, sample=sid, found=int(found),
-                         distance=dist, sparsity=nchg,
-                         time=secs + train_time / len(task.factuals)))
+        rows.append(build_row(task, f"rgcfrl_{algo}", sid, factual, best_cf,
+                              best_cf is not None, secs, train_time))
     return rows
 
 
@@ -330,16 +317,8 @@ def run_rgcfrl_grpo(task, total_iterations=6, steps_per_iteration=6, max_steps=1
             if cf is not None:
                 best_cf, best_d = cf, task.mace_distance(env.original_features, cf)
         secs = time.perf_counter() - t1
-        found = best_cf is not None
-        if found:
-            dist = task.mace_distance(factual, best_cf)
-            nchg = int(np.sum(np.asarray(factual) != np.asarray(best_cf)))
-        else:
-            dist, nchg = np.nan, np.nan
-        rows.append(dict(method="rgcfrl_grpo", dataset=task.dataset_name,
-                         model=task.model_class, sample=sid, found=int(found),
-                         distance=dist, sparsity=nchg,
-                         time=secs + train_time / len(task.factuals)))
+        rows.append(build_row(task, "rgcfrl_grpo", sid, factual, best_cf,
+                              best_cf is not None, secs, train_time))
     return rows
 
 
@@ -386,13 +365,6 @@ def run_grpo(task, total_iterations=6, steps_per_iteration=6, max_steps=150, tri
                         best_d, best_cf = d, cf
                     break
         secs = time.perf_counter() - t1
-        found = best_cf is not None
-        if found:
-            dist = task.mace_distance(factual, best_cf)
-            nchg = int(np.sum(np.asarray(factual) != np.asarray(best_cf)))
-        else:
-            dist, nchg = np.nan, np.nan
-        rows.append(dict(method="grpo", dataset=task.dataset_name, model=task.model_class,
-                         sample=sid, found=int(found), distance=dist, sparsity=nchg,
-                         time=secs + train_time / len(task.factuals)))
+        rows.append(build_row(task, "grpo", sid, factual, best_cf,
+                              best_cf is not None, secs, train_time))
     return rows

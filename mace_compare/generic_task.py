@@ -38,7 +38,7 @@ REGISTRY = {
 
 class GenericTask:
     def __init__(self, dataset_name, model_class, n_factuals=25, gen_cf_for="neg_only", seed=0):
-        assert model_class in {"tree", "forest"}
+        assert model_class in {"tree", "forest", "mlp"}
         assert dataset_name in REGISTRY, f"unknown generic dataset {dataset_name}"
         self.dataset_name = dataset_name
         self.model_class = model_class
@@ -74,6 +74,10 @@ class GenericTask:
         if model_class == "forest":
             self.sklearn_model = RandomForestClassifier(
                 n_estimators=FOREST_N_ESTIMATORS, random_state=0).fit(Xtr, ytr)
+        elif model_class == "mlp":
+            from sklearn.neural_network import MLPClassifier
+            self.sklearn_model = MLPClassifier(
+                hidden_layer_sizes=(10, 10), max_iter=500, random_state=0).fit(Xtr, ytr)
         else:
             self.sklearn_model = DecisionTreeClassifier(random_state=0).fit(Xtr, ytr)
         self.model = SklearnTorchModel(self.sklearn_model)
@@ -83,6 +87,10 @@ class GenericTask:
         self.upper = {c: float(enc[c].max()) for c in self.input_cols}
         self._range = np.array([max(self.upper[c] - self.lower[c], 1e-9)
                                 for c in self.input_cols], dtype=float)
+        # Plausibility reference: real instances of the class the CFs flip TO.
+        target_cls = 0 if gen_cf_for == "pos_only" else 1
+        self._plaus_ref = self.data_frame[self.data_frame[self.output_col] == target_cls][
+            self.input_cols].values.astype(float)
         self.int_cols = set(self._int_like)
         attrs = {c: SimpleNamespace(mutability=True, actionability="any",
                                     lower_bound=self.lower[c], upper_bound=self.upper[c],
