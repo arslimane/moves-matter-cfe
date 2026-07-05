@@ -70,3 +70,32 @@ LLMJson/
 # Stray root-level experiment outputs
 /certifai_*.csv
 /original_and_closest_samples.csv
+/comparison_*.csv
+
+# Old code kept on disk but NOT part of this paper (only the RGCF-RL / Paper_AAAI
+# code is tracked: mace_compare, CounterFactualExplanations_clean, mace, the
+# PPO_MCTS data). Root-anchored so the same-named copies inside clean/ stay tracked.
+/CERTIFAI/
+/Paper/
+/data/
+/Classifier_model.py
+/CounterfactualPolicy.py
+/GRPO_env.py
+/GRPO_train.py
+/Generate_models.py
+/KPIs.py
+/PPO_MCTS.py
+/PPO_env.py
+/PPO_train_custom.py
+/Ranking.py
+/benchmark_with_custom_policy.py
+/closest_samples.py
+/compute_composite.py
+/run_a2c.py
+/run_double_dqn.py
+/run_dqn.py
+/run_full_sweep.py
+/run_mace.py
+/run_timing.py
+/train_fastkan_classifiers.py
+/utils.py
