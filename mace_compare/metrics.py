@@ -1,41 +1,23 @@
-"""
-Shared per-sample metric assembly so every method reports the SAME counterfactual
-properties, computed the SAME way.
-
-Properties per counterfactual:
-  * validity   -> `found` (coverage when averaged)
-  * proximity  -> `distance` (MACE normalized one-norm)
-  * sparsity   -> number of features changed
-  * plausibility -> how on-manifold the CF is: mean normalized-L1 distance to its
-    k nearest REAL instances of the target class (lower = more plausible)
-  * cost       -> `time` (per-sample generation seconds) and `train_time`
-    (one-time policy-training seconds; 0 for search-based methods)
-
-`plausibility` uses the same per-feature range normalization as `mace_distance`,
-so it is on the same [0,1]-ish scale and comparable across methods and datasets.
-Tasks expose `_plaus_ref` (target-class feature rows) and `_range` (per-feature
-range); if either is missing plausibility is NaN and simply omitted from means.
-"""
+"""Per-sample metric rows shared by all methods: found, distance, sparsity,
+plausibility (kNN distance to target-class points), time, train_time."""
 
 import numpy as np
 
 
 def plausibility(task, cf_values, k=5):
-    """Mean normalized-L1 distance from `cf_values` to its k nearest target-class
-    data points. Lower means the counterfactual looks more like a genuine instance
-    of the class it now belongs to (i.e. it is more plausible / on-manifold)."""
+    """Mean normalized-L1 distance from cf_values to its k nearest target-class points."""
     ref = getattr(task, "_plaus_ref", None)
     rng = getattr(task, "_range", None)
     if ref is None or rng is None or len(ref) == 0:
         return np.nan
     b = np.asarray(cf_values, dtype=float).reshape(1, -1)
-    d = np.mean(np.abs(ref - b) / rng, axis=1)      # per-neighbour normalized L1
+    d = np.mean(np.abs(ref - b) / rng, axis=1)
     kk = min(k, len(d))
     return float(np.mean(np.partition(d, kk - 1)[:kk]))
 
 
 def build_row(task, method, sid, factual, cf, found, gen_time, train_time=0.0):
-    """Assemble one per-sample result row (all methods route through this)."""
+    """One per-sample result row."""
     if found and cf is not None:
         dist = task.mace_distance(factual, cf)
         nchg = int(np.sum(np.asarray(factual) != np.asarray(cf)))

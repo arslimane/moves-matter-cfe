@@ -1,12 +1,5 @@
-"""
-RL-policy drivers for OUR method on the MACE bridge.
-
-Our method = the reward-guided counterfactual env (PPOEnv, whose reward already
-combines validity+proximity+sparsity+plausibility). Different *policies* optimize
-that reward: PPO / A2C / DQN / DoubleDQN (SB3) and GRPO (project trainer).
-
-A thin gymnasium adapter bridges the project's old-`gym` env to SB3 2.x.
-"""
+"""RL drivers: SB3 (PPO/A2C/DQN/DDQN) and GRPO on the generic env (PPOEnv) and
+on RGCFEnv. Includes a gym -> gymnasium adapter for SB3 2.x."""
 
 import os
 import sys
@@ -117,9 +110,7 @@ def _find_row(inner, factual):
 
 
 # --------------------------------------------------------------------------- #
-# RGCF-RL: the SAME action space + reward as RGCF, optimized by a learned policy
-# (RGCFEnv) instead of RGCF's search. Drivers below mirror run_rl / run_grpo but
-# build RGCFEnv(task) so the only thing that changes is the policy.
+# RGCF-RL drivers: same action space + reward, learned policy (RGCFEnv).
 # --------------------------------------------------------------------------- #
 def _make_rgcf_env(task, max_steps=150, random_sampling=True):
     from rgcf_env import RGCFEnv

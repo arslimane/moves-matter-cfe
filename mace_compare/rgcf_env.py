@@ -1,9 +1,5 @@
-"""
-RGCFEnv -- the RGCF action space and reward, framed as an RL environment.
-
-This is the core of the *RGCF-RL* method: instead of RGCF's hand-coded search
-deciding which feature to edit and to which value, an RL policy learns that
-decision. The environment reuses RGCF's machinery verbatim:
+"""RGCFEnv: the RGCF action space and reward as an RL environment.
+Reuses RGCF's machinery directly:
 
   * action space  = the flat (feature j, value v) grid over the values
                     *observed in the data* for each actionable feature

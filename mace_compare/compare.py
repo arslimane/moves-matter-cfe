@@ -1,11 +1,5 @@
-"""
-Unified counterfactual comparison on MACE's own datasets + sklearn models.
-
-Every method is evaluated on the SAME factual samples and scored with the SAME
-metric (MACE's normalized one-norm distance), so numbers are directly comparable.
-
-Methods: our (RGCF), mace, certifai, dice, grpo, ppo, a2c, dqn, ddqn.
-"""
+"""Counterfactual benchmark runner. All methods share the same factuals, model,
+and normalized one-norm metric. See README for the method list."""
 
 import os
 import sys
@@ -26,15 +20,11 @@ from metrics import build_row        # noqa: E402
 
 
 def make_task(ds, mc, n_factuals):
-    """MACE bridge for built-in datasets; CSV-backed GenericTask otherwise."""
     if ds in REGISTRY:
         return GenericTask(ds, mc, n_factuals=n_factuals)
     return MaceTask(ds, mc, n_factuals=n_factuals)
 
 
-# --------------------------------------------------------------------------- #
-# evaluation helper: turn a per-factual generator into metric rows
-# --------------------------------------------------------------------------- #
 def evaluate(task, name, generate_fn):
     """generate_fn(factual_values) -> (cf_values|None, found, seconds)."""
     rows = []
@@ -59,8 +49,6 @@ def run_mace(task, epsilon=1e-3):
     from pysmt.environment import reset_env, get_env
     reset_env()  # avoid pysmt global symbol-cache collisions across tasks
     get_env().enable_infix_notation = True  # MACE's formulas use infix operators
-    # Built-in MaceTask exposes its dataset as dataset_obj (kurz == input_cols);
-    # GenericTask provides a separately-built genuine MACE dataset as mace_dataset.
     mace_ds = getattr(task, "mace_dataset", task.dataset_obj)
     kcols = list(mace_ds.getInputAttributeNames("kurz"))   # x0..xn, aligned to input_cols
     ocol = mace_ds.getOutputAttributeNames("kurz")[0]

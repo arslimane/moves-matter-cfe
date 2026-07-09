@@ -51,6 +51,7 @@ CounterFactualExplanations_PPO_MCTS/**
 !CounterFactualExplanations_PPO_MCTS/data/
 !CounterFactualExplanations_PPO_MCTS/data/bank.csv
 !CounterFactualExplanations_PPO_MCTS/data/diabetes.csv
+!CounterFactualExplanations_PPO_MCTS/data/german.csv
 
 # Build PDFs / rendered figures are regenerated; keep paper sources + the used figures
 Paper/*.pdf

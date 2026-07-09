@@ -1,17 +1,5 @@
-"""
-GenericTask: a CSV-backed drop-in for MaceTask, for datasets outside MACE's
-built-in loaders (e.g. bank, diabetes).
-
-It exposes the same interface the model-agnostic methods use (RGCF / RGCF-RL,
-the generic-RL env, DiCE, CERTIFAI):
-  input_cols, output_col, factuals, int_cols, lower, upper,
-  sklearn_model, model, predict_row, proba_row, round_ints,
-  mace_distance, write_env_csv, and a dataset_obj shim
-  (data_frame_kurz, attributes_kurz).
-
-MACE itself is NOT supported here (it needs an SMT encoding of the dataset);
-these tasks are scored with the same normalized one-norm distance as the rest.
-"""
+"""GenericTask: CSV-backed drop-in for MaceTask (bank, diabetes, german).
+Same interface as MaceTask; builds a MACE Dataset object so the solver can run."""
 
 import os
 from types import SimpleNamespace
@@ -24,7 +12,7 @@ from sklearn.ensemble import RandomForestClassifier
 from sklearn.model_selection import train_test_split
 
 from bridge import SklearnTorchModel, FOREST_N_ESTIMATORS
-import loadData  # genuine MACE (importable: bridge put the MACE dir on sys.path)
+import loadData  # bridge already put the MACE dir on sys.path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -33,6 +21,8 @@ ROOT = os.path.dirname(HERE)
 REGISTRY = {
     "bank": (os.path.join(ROOT, "CounterFactualExplanations_PPO_MCTS", "data", "bank.csv"), "y"),
     "diabetes": (os.path.join(ROOT, "CounterFactualExplanations_PPO_MCTS", "data", "diabetes.csv"), "Outcome"),
+    # full-schema German (29 features; MACE's 4-feature reduction gives near-chance models)
+    "german": (os.path.join(ROOT, "CounterFactualExplanations_PPO_MCTS", "data", "german.csv"), "GoodCustomer"),
 }
 
 
@@ -75,9 +65,13 @@ class GenericTask:
             self.sklearn_model = RandomForestClassifier(
                 n_estimators=FOREST_N_ESTIMATORS, random_state=0).fit(Xtr, ytr)
         elif model_class == "mlp":
+            # scaled pipeline: unscaled wide-range features make the raw MLP degenerate
             from sklearn.neural_network import MLPClassifier
-            self.sklearn_model = MLPClassifier(
-                hidden_layer_sizes=(10, 10), max_iter=500, random_state=0).fit(Xtr, ytr)
+            from sklearn.pipeline import make_pipeline
+            from sklearn.preprocessing import StandardScaler
+            self.sklearn_model = make_pipeline(
+                StandardScaler(),
+                MLPClassifier(hidden_layer_sizes=(10, 10), max_iter=500, random_state=0)).fit(Xtr, ytr)
         else:
             self.sklearn_model = DecisionTreeClassifier(random_state=0).fit(Xtr, ytr)
         self.model = SklearnTorchModel(self.sklearn_model)
@@ -87,7 +81,7 @@ class GenericTask:
         self.upper = {c: float(enc[c].max()) for c in self.input_cols}
         self._range = np.array([max(self.upper[c] - self.lower[c], 1e-9)
                                 for c in self.input_cols], dtype=float)
-        # Plausibility reference: real instances of the class the CFs flip TO.
+        # target-class rows, used by metrics.plausibility
         target_cls = 0 if gen_cf_for == "pos_only" else 1
         self._plaus_ref = self.data_frame[self.data_frame[self.output_col] == target_cls][
             self.input_cols].values.astype(float)
@@ -99,9 +93,7 @@ class GenericTask:
         self.dataset_obj = SimpleNamespace(data_frame_kurz=self.data_frame,
                                            attributes_kurz=attrs)
 
-        # genuine MACE Dataset object (kurz names x0..xn) so the SMT solver can run;
-        # all features are mutable/non-hot, so MACE's one-norm distance equals the
-        # normalized L1 used to score every other method (mace_distance below).
+        # MACE Dataset (kurz x0..xn) so the SMT solver can run on this data
         self.mace_dataset = self._build_mace_dataset()
 
         # factuals: test rows predicted as the target (negative) class
@@ -143,7 +135,7 @@ class GenericTask:
             out[i] = min(max(out[i], self.lower[c]), self.upper[c])
         return out
 
-    # ----- genuine MACE Dataset (kurz x0..xn, all mutable, non-hot) ----------
+    # ----- MACE Dataset (kurz x0..xn, all mutable, non-hot) ----------
     def _build_mace_dataset(self):
         long_in = list(self.input_cols)
         out_long = "label"

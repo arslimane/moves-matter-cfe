@@ -1,26 +1,6 @@
-"""
-Our method: RGCF -- Reward-Guided CounterFactuals (model-agnostic).
-
-Motivation / how it answers MACE's limitations
------------------------------------------------
-MACE compiles the model into an SMT formula (white-box only: sklearn
-lr/mlp/tree/forest), is slow (z3 search; infeasible for MLP on large data), and
-optimizes one objective (distance) under hard plausibility/actionability
-constraints. RGCF instead:
-
-  * is MODEL-AGNOSTIC -- it only queries `predict` / `predict_proba`, so it runs
-    on any classifier and is fast (no solver);
-  * optimizes a SINGLE tunable REWARD that jointly combines counterfactual
-    properties: validity + proximity + sparsity + plausibility (+ actionability
-    via the dataset's mutability/actionability), so it trades them off smoothly
-    rather than as hard constraints;
-  * uses DATA-DRIVEN moves (toward observed opposite-class values) which keeps
-    counterfactuals on the data manifold -> better plausibility across datasets.
-
-The same reward can be optimized by different "policies" (here: a fast guided
-local search; the RL policies reuse the project's PPOEnv, whose reward encodes
-the same terms).
-"""
+"""RGCF: reward-guided counterfactual search over observed feature values.
+Model-agnostic (predict/predict_proba only); reward = validity + proximity
++ sparsity + plausibility."""
 
 import time
 import numpy as np

@@ -1,15 +1,5 @@
-"""
-Bridge between the genuine MACE library (datasets + sklearn models) and the
-project's reward-guided counterfactual method / RL policies.
-
-It exposes a single `MaceTask` per (dataset, model_class) that gives every
-method the *same* black-box model, the *same* factual samples, and the *same*
-evaluation metric (MACE's own normalized distance), so the comparison is fair.
-
-Only tree/forest (MACE non-hot) are supported here: each feature is a single
-column, which keeps the bridge simple and lets methods operate model-agnostically
-through `predict` / `predict_proba` only.
-"""
+"""MaceTask: wraps a MACE dataset + sklearn model so every method sees the same
+model, factuals, and normalized-distance metric. Non-hot encoding only."""
 
 import os
 import sys
@@ -23,13 +13,11 @@ for p in (MACE_DIR, os.path.join(MACE_DIR, "_data_main")):
     if p not in sys.path:
         sys.path.insert(0, p)
 
-import loadData          # noqa: E402  (genuine MACE)
+import loadData          # noqa: E402
 import loadModel         # noqa: E402
 import normalizedDistance  # noqa: E402
 
-# Random-forest size used for the forest experiments. The MACE library default is
-# 100 trees, on which MACE's SMT search is intractable for the wider datasets; a
-# smaller ensemble keeps MACE tractable while remaining a genuine forest.
+# 10 trees: MACE's SMT search is intractable on the library-default 100.
 FOREST_N_ESTIMATORS = 10
 
 
@@ -69,15 +57,11 @@ class MaceTask:
         self.model_class = model_class
         self.norm_type = "one_norm"
 
-        # genuine MACE dataset object + sklearn model (non-hot)
+        # MACE dataset object + sklearn model (non-hot)
         self.dataset_obj = loadData.loadDataset(
             dataset_name, return_one_hot=False, load_from_cache=False, debug_flag=False
         )
         if model_class == "forest":
-            # The library default (100 trees) makes MACE's SMT search intractable on
-            # the wider datasets. We use a smaller ensemble (FOREST_N_ESTIMATORS) so
-            # MACE is tractable, trained on the SAME train split MACE uses, and shared
-            # by every method for a fair comparison.
             from sklearn.ensemble import RandomForestClassifier
             X_train, _, y_train, _ = self.dataset_obj.getTrainTestSplit()
             self.sklearn_model = RandomForestClassifier(
@@ -121,8 +105,7 @@ class MaceTask:
         self.lower = {c: self.dataset_obj.attributes_kurz[c].lower_bound for c in self.input_cols}
         self.upper = {c: self.dataset_obj.attributes_kurz[c].upper_bound for c in self.input_cols}
 
-        # Plausibility scaffolding: per-feature range + real instances of the class
-        # the counterfactuals flip TO (neg factuals -> positive target, and vice versa).
+        # per-feature range + target-class rows, used by metrics.plausibility
         self._range = np.array([max(self.upper[c] - self.lower[c], 1e-9)
                                 for c in self.input_cols], dtype=float)
         target_cls = 0 if gen_cf_for == "pos_only" else 1

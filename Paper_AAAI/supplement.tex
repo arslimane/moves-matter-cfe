@@ -1,0 +1,207 @@
+\documentclass[letterpaper,11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{algorithm}
+\usepackage{algorithmic}
+\usepackage[hyphens]{url}
+
+\title{Supplementary Material:\\RGCF: Reinforcement Learning over a Data-Driven Action Space\\for Counterfactual Explanations}
+\author{Anonymous Submission}
+\date{}
+
+\begin{document}
+\maketitle
+
+\section{Classifier Test Accuracies}
+\label{sec:acc}
+Table~\ref{tab:acc} reports the held-out test accuracy of every classifier explained in the
+paper. Trees are the loaders' default decision trees; forests are scikit-learn random forests
+with $10$ trees (\texttt{random\_state}=0); the neural model is a scikit-learn MLP with two
+hidden layers of $10$ units (\texttt{max\_iter}=500, \texttt{random\_state}=0). On the
+full-schema datasets (German, Bank, Diabetes) the MLP is a
+\texttt{StandardScaler}$\to$\texttt{MLPClassifier} pipeline: without scaling, wide-range
+features (e.g., German's \texttt{LoanAmount}) make the raw MLP degenerate.
+
+\begin{table}[h]
+\centering
+\begin{tabular}{lccc}
+\toprule
+Dataset & Tree & Forest ($10$ trees) & MLP ($10{\times}10$) \\
+\midrule
+Adult    & 0.769 & 0.803 & 0.767 \\
+Credit   & 0.612 & 0.665 & 0.684 \\
+COMPAS   & 0.651 & 0.650 & 0.670 \\
+German   & 0.687 & 0.700 & 0.683 \\
+Bank     & 0.854 & 0.896 & 0.886 \\
+Diabetes & 0.701 & 0.775 & 0.771 \\
+\bottomrule
+\end{tabular}
+\caption{Test accuracy of each explained classifier ($70/30$ split; see Section~\ref{sec:prep}).}
+\label{tab:acc}
+\end{table}
+
+\section{Dataset Provenance and Preprocessing}
+\label{sec:prep}
+\paragraph{Adult, Credit, COMPAS.} Loaded through the preprocessed, non-one-hot loaders
+of the reference MACE implementation, which class-balance by subsampling and reduce the
+schemas; their $70/30$ train/test split uses MACE's fixed seed ($54321$). Actionability
+follows the loaders' attribute metadata (e.g., \texttt{Age} may only increase, \texttt{Sex}
+is immutable).
+
+\paragraph{German, Bank, Diabetes.} Full-schema datasets: German credit ($1{,}000$ instances,
+$29$ features, from the MACE repository's raw export with the duplicate
+\texttt{Credit}$=$\texttt{LoanAmount} column dropped and the $\{-1,1\}$ label mapped to
+$\{0,1\}$; outcome \texttt{GoodCustomer}), UCI bank marketing ($4{,}521$ instances, outcome
+\texttt{y}), and Pima Indians Diabetes ($768$ instances, outcome \texttt{Outcome}).
+Categorical (string) columns are label-encoded to integers; rows with missing values are
+dropped. The $70/30$ split is stratified with seed $0$. All features are treated as mutable
+with no directional constraints. We use the full German schema rather than MACE's four-feature
+reduction because the reduced schema yields near-chance classifiers ($0.47$--$0.56$), whose
+counterfactuals would explain an uninformative model.
+
+\paragraph{Leakage control.} The per-feature candidate sets $V_j$ (the RGCF action space) and
+the reward's nearest-neighbour plausibility term are built from the \emph{training} split only.
+
+\section{Method and Baseline Hyperparameters}
+All settings are fixed across datasets and models.
+
+\paragraph{RGCF / RGCF-RL.} Candidate values per feature are the observed training-split
+values, capped at $n_{\text{grid}}=9$ quantiles. Reward weights
+$(w_v,w_p,w_s,w_\ell)=(1.0,0.30,0.20,0.20)$; stagnation weight $\lambda_{\text{stag}}=0.1$.
+Episodes use step budget $T=150$; generation uses $K=10$ stochastic rollouts with early-stop
+patience $p=8$; the curriculum has $P=3$ confidence-quantile phases. Every policy is trained
+for $20{,}000$ environment steps per (dataset, model) with a single seed ($0$).
+
+\paragraph{SB3 policies (PPO, A2C, DQN, Double-DQN).} Stable-Baselines3 defaults with the
+default two-layer $64{\times}64$ MLP policy. Double-DQN is SB3's DQN with the target-network
+synchronization interval shortened to $1{,}000$ steps (default $10{,}000$); SB3 ships no
+separate Double-DQN class.
+
+\paragraph{GRPO.} Our own implementation: three-layer MLP of width $256$, group size $4$,
+KL coefficient $0.01$, $4$ inner ($\mu$) iterations, trained as $6$ outer iterations of $6$
+steps with $5$ episodes per step (reference-policy refresh each outer iteration).
+
+\paragraph{DiCE.} Model-agnostic random-sampling backend (\texttt{method="random"}),
+\texttt{total\_CFs}=1, \texttt{desired\_class="opposite"}; all input features passed as
+continuous ranges.
+
+\paragraph{CERTIFAI.} Population initialized from the full dataset, \texttt{generations}=3,
+\texttt{final\_k}=1, automatic distance selection; fitness evaluated through the classifier's
+predicted probabilities.
+
+\paragraph{MACE.} Reference SMT implementation with the \texttt{one\_norm} distance and
+$\epsilon=10^{-3}$ (the binary-search granularity on the normalized distance threshold). Each
+query's reported time includes the construction of the SMT formula and the solver search.
+
+\section{Generation Pseudocode}
+Algorithm~\ref{alg:gen} gives the budget-aware generation procedure described in the main
+paper's Section~3.5 (early-stopped stochastic rollouts with a policy-guided refinement
+fallback).
+
+\begin{algorithm}[h]
+\caption{RGCF-RL generation (budget-aware)}
+\label{alg:gen}
+\begin{algorithmic}[1]
+\REQUIRE black-box $f$, factual $x$, policy $\pi_\theta$, tries $K$, patience $p$
+\STATE $best\gets\varnothing$;\ $cand^\star\gets x$;\ $margin^\star\gets -\infty$
+\FOR{$k=1$ to $K$}
+  \STATE $s\gets\textsc{reset}(x)$;\ $stall\gets 0$
+  \WHILE{not done}
+    \STATE $a\sim\pi_\theta(\cdot\mid s)$;\ $s,\,info\gets\textsc{step}(a)$
+    \IF{$info.\text{flipped}$}
+      \STATE update $best$ with nearest valid $x'$; \textbf{break}
+    \ENDIF
+    \STATE track closest-to-flip $cand^\star$; update $stall$
+    \IF{$stall\ge p$} \STATE \textbf{break} \ENDIF
+  \ENDWHILE
+\ENDFOR
+\IF{$best=\varnothing$}
+  \STATE $best\gets\textsc{refine}(\pi_\theta, cand^\star)$ \COMMENT{policy-ranked single edits}
+\ENDIF
+\RETURN $best$
+\end{algorithmic}
+\end{algorithm}
+
+\section{Enhancement Ablation}
+Table~\ref{tab:improve} ablates the training and generation enhancements (coverage-aware
+curriculum, stagnation penalty, budget-aware refinement) against the plain RGCF-RL policies,
+over the ten tree/forest settings shared by both runs (German changed schema between runs and
+is excluded); coverage stays $99$ to $100\%$ throughout. Bold marks the metric improved by the
+enhancements.
+
+\begin{table}[h]
+\centering
+\begin{tabular}{lcccc}
+\toprule
+ & \multicolumn{2}{c}{Distance $\downarrow$} & \multicolumn{2}{c}{Sparsity $\downarrow$} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+Policy & base & +enh. & base & +enh. \\
+\midrule
+PPO        & 0.0277 & 0.0299 & 1.35 & \textbf{1.29} \\
+GRPO       & 0.0398 & \textbf{0.0391} & 1.32 & 1.38 \\
+A2C        & 0.0459 & \textbf{0.0396} & 1.18 & 1.23 \\
+DQN        & 0.0839 & \textbf{0.0723} & 1.49 & \textbf{1.44} \\
+Double-DQN & 0.0858 & \textbf{0.0549} & 2.01 & \textbf{1.47} \\
+\bottomrule
+\end{tabular}
+\caption{Effect of the enhancements on RGCF-RL.}
+\label{tab:improve}
+\end{table}
+
+\section{Per-Dataset Results}
+Table~\ref{tab:perdataset} breaks the mean distance down by dataset (averaged over the tree
+and forest settings) for representative methods.
+
+\begin{table}[h]
+\centering
+\begin{tabular}{lccccc}
+\toprule
+Dataset & RGCF-PPO & RGCF-GRPO & MACE & DiCE & PPO$^{\text{gen}}$ \\
+\midrule
+Adult    & 0.0083 & 0.0267 & 0.0036 & 0.0554 & 0.0273 \\
+Credit   & 0.0210 & 0.0319 & 0.0009 & 0.0597 & 0.0171 \\
+COMPAS   & 0.0507 & 0.0600 & 0.0164 & 0.1880 & 0.1792 \\
+German   & 0.0132 & 0.0192 & 0.0029 & 0.0379 & 0.0113 \\
+Bank     & 0.0211 & 0.0260 & 0.0028 & 0.0554 & 0.0693 \\
+Diabetes & 0.0485 & 0.0504 & 0.0098 & 0.0804 & 0.0286 \\
+\bottomrule
+\end{tabular}
+\caption{Per-dataset mean distance (averaged over tree and forest).}
+\label{tab:perdataset}
+\end{table}
+
+\section{Composite Ranking}
+The composite score min-max normalizes coverage, distance, and sparsity across the compared
+methods (each in $[0,1]$, higher is better) and averages the three with equal weight; runtime
+is excluded.
+
+\begin{table}[h]
+\centering
+\begin{tabular}{lc}
+\toprule
+\textbf{Method} & \textbf{Composite (rank)} \\
+\midrule
+RGCF-PPO (ours)      & \textbf{0.978 (1)} \\
+RGCF-A2C (ours)      & 0.973 (2) \\
+MACE                 & 0.964 (3) \\
+RGCF-GRPO (ours)     & 0.949 (4) \\
+RGCF-DDQN (ours)     & 0.934 (5) \\
+RGCF-DQN (ours)      & 0.930 (6) \\
+PPO$^{\text{gen}}$        & 0.859 (7) \\
+Double-DQN$^{\text{gen}}$ & 0.736 (8) \\
+DQN$^{\text{gen}}$        & 0.687 (9) \\
+GRPO$^{\text{gen}}$       & 0.682 (10) \\
+A2C$^{\text{gen}}$        & 0.636 (11) \\
+DiCE / CERTIFAI      & 0.590 / 0.301 \\
+\bottomrule
+\end{tabular}
+\caption{Composite score and rank (higher is better).}
+\label{tab:composite}
+\end{table}
+
+\section{Computing Infrastructure}
+All experiments ran on a single desktop CPU: Intel Core i5-12600K ($10$ cores), $32$\,GB RAM,
+Windows~11. No GPU was used; all policies are small MLPs trained on CPU.
+
+\end{document}
