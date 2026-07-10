@@ -1,21 +1,6 @@
-"""RGCFEnv: the RGCF action space and reward as an RL environment.
-Reuses RGCF's machinery directly:
-
-  * action space  = the flat (feature j, value v) grid over the values
-                    *observed in the data* for each actionable feature
-                    (RGCF's data-driven, on-manifold candidate set);
-  * reward        = ``RGCF.reward`` (validity + proximity + sparsity +
-                    plausibility, with the pre-flip ``-1 + p(target)`` shaping);
-  * constraints   = RGCF's per-feature actionability (immutable / inc / dec).
-
-So the only thing that changes between RGCF (search) and RGCF-RL is *the policy*
-that explores this space, which is exactly the comparison we want to isolate.
-
-The env exposes the project's old-``gym`` interface (``reset() -> obs`` and
-``step(a) -> (obs, reward, done, info)``) so it plugs into the existing
-``GymnasiumAdapter`` (SB3) and the GRPO trainer (``sample_group_trajectories`` /
-``compute_group_advantages``) without changes to the drivers.
-"""
+"""RGCFEnv: the RGCF action space, reward, and actionability constraints as an
+RL environment. Old-gym interface (reset/step 4-tuple) for GymnasiumAdapter and
+the GRPO trainer."""
 
 import numpy as np
 import gymnasium as gym
@@ -39,12 +24,8 @@ class RGCFEnv:
         self.cols = task.input_cols
         self.n = len(self.cols)
 
-        # ---- static flat (feature, value) action map -----------------------
-        # For each ACTIONABLE feature, the candidate values are the observed
-        # values (quantile-capped at n_grid), independent of the factual so the
-        # Discrete space is fixed. Direction (inc/dec) is enforced at apply time
-        # relative to the current factual.
-        self.action_map = []  # list of (feature_idx, value)
+        # flat (feature, value) action map; direction constraints enforced at apply time
+        self.action_map = []
         for j in range(self.n):
             if not self.rgcf.actionable[j]:
                 continue
@@ -71,10 +52,7 @@ class RGCFEnv:
         probe = self.task.round_ints(self._data[0])
         self.n_classes = int(len(self.task.proba_row(probe)))
 
-        # ---- coverage-aware curriculum: difficulty = model confidence --------
-        # Easy instances sit near the decision boundary (low confidence in the
-        # predicted class); hard ones are confidently classified. The driver
-        # narrows/widens the sampling pool by difficulty over training phases.
+        # curriculum difficulty = confidence in the predicted class
         proba_all = self.task.sklearn_model.predict_proba(self._data)
         self.difficulty = proba_all.max(axis=1)        # in [0.5, 1]; higher = harder
         self.pool = np.arange(len(self._data))         # default: all instances
@@ -149,8 +127,7 @@ class RGCFEnv:
 
         reward = float(self.rgcf.reward(self.original_features,
                                         self.modified_features, self.target))
-        # stagnation penalty (training only): repeated edit to a feature that does
-        # not improve the target-class margin wastes the step budget.
+        # stagnation penalty, training only
         margin = float(proba[self.target])
         improved = margin > self._best_margin + 1e-4
         if self.train_mode and ok and (j in self._edited) and not improved:

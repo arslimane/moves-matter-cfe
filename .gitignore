@@ -73,12 +73,34 @@ LLMJson/
 /original_and_closest_samples.csv
 /comparison_*.csv
 
-# Old code kept on disk but NOT part of this paper (only the RGCF-RL / Paper_AAAI
+# Old code kept on disk but NOT part of this paper (only the RGCF-RL
 # code is tracked: mace_compare, CounterFactualExplanations_clean, mace, the
 # PPO_MCTS data). Root-anchored so the same-named copies inside clean/ stay tracked.
 /CERTIFAI/
 /Paper/
+/Paper_AAAI/
 /data/
+
+# Unused legacy modules inside the clean workspace (only PPO_env, GRPO_env,
+# GRPO_train, Classifier_model, KPIs, CERTIFAI/CERTIFAI.py are used)
+CounterFactualExplanations_clean/data/
+CounterFactualExplanations_clean/README.md
+CounterFactualExplanations_clean/comparison_*.csv
+CounterFactualExplanations_clean/CounterfactualPolicy.py
+CounterFactualExplanations_clean/Generate_models.py
+CounterFactualExplanations_clean/PPO_MCTS.py
+CounterFactualExplanations_clean/PPO_train_custom.py
+CounterFactualExplanations_clean/benchmark_with_custom_policy.py
+CounterFactualExplanations_clean/closest_samples.py
+CounterFactualExplanations_clean/compute_composite.py
+CounterFactualExplanations_clean/run_*.py
+CounterFactualExplanations_clean/train_fastkan_classifiers.py
+CounterFactualExplanations_clean/utils.py
+CounterFactualExplanations_clean/CERTIFAI/Classifier_model.py
+CounterFactualExplanations_clean/CERTIFAI/KPIs.py
+CounterFactualExplanations_clean/CERTIFAI/ModelExCERTIFAI.py
+CounterFactualExplanations_clean/CERTIFAI/closest_samples.py
+CounterFactualExplanations_clean/CERTIFAI/utils.py
 /Classifier_model.py
 /CounterfactualPolicy.py
 /GRPO_env.py

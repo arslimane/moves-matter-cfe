@@ -67,9 +67,6 @@ class MaceTask:
             self.sklearn_model = RandomForestClassifier(
                 n_estimators=FOREST_N_ESTIMATORS, random_state=0).fit(X_train, y_train)
         elif model_class == "mlp":
-            # A neural (multi-layer perceptron) classifier to test generality on a
-            # non-tree model: MACE still encodes it (isinstance MLPClassifier) and every
-            # model-agnostic method uses only predict/predict_proba.
             from sklearn.neural_network import MLPClassifier
             X_train, _, y_train, _ = self.dataset_obj.getTrainTestSplit()
             self.sklearn_model = MLPClassifier(
