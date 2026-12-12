@@ -19,7 +19,7 @@ def plausibility(task, cf_values, k=5):
 
 
 def build_row(task, method, sid, factual, cf, found, gen_time, train_time=0.0,
-              queries=None, train_queries=0, seed=0):
+              queries=None, train_queries=0, seed=0, status=None):
     """One per-sample result row."""
     if found and cf is not None:
         dist = task.mace_distance(factual, cf)
@@ -33,4 +33,5 @@ def build_row(task, method, sid, factual, cf, found, gen_time, train_time=0.0,
                 train_time=round(float(train_time), 4),
                 queries=int(task.black_box.rows if queries is None else queries),
                 train_queries=int(train_queries), seed=int(seed),
+                status=status or ("ok" if found else "fail"),
                 cf=json.dumps([float(v) for v in cf]) if (found and cf is not None) else "")

@@ -46,6 +46,11 @@ def run_our(task):
 
 
 def run_mace(task, epsilon=1e-3):
+    if not getattr(task, "mace_ok", True):  # e.g. xgboost or a scaled MLP pipeline
+        cols = task.input_cols
+        return [build_row(task, "mace", sid, task.factuals.iloc[sid][cols].values.astype(float),
+                          None, False, 0.0, queries=0, status="unsupported")
+                for sid in range(len(task.factuals))]
     import generateSATExplanations
     from pysmt.environment import reset_env, get_env
     reset_env()  # avoid pysmt global symbol-cache collisions across tasks

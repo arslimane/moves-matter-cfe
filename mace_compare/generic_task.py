@@ -8,10 +8,10 @@ import numpy as np
 import pandas as pd
 from sklearn.preprocessing import LabelEncoder
 from sklearn.tree import DecisionTreeClassifier
-from sklearn.ensemble import RandomForestClassifier
 from sklearn.model_selection import train_test_split
 
-from bridge import SklearnTorchModel, FOREST_N_ESTIMATORS
+from bridge import SklearnTorchModel
+from models import build_model, mace_ok, valid_model_class
 from query_count import CountingModel
 import loadData  # bridge already put the MACE dir on sys.path
 
@@ -24,12 +24,14 @@ REGISTRY = {
     "diabetes": (os.path.join(ROOT, "CounterFactualExplanations_PPO_MCTS", "data", "diabetes.csv"), "Outcome"),
     # full-schema German (29 features; MACE's 4-feature reduction gives near-chance models)
     "german": (os.path.join(ROOT, "CounterFactualExplanations_PPO_MCTS", "data", "german.csv"), "GoodCustomer"),
+    # FICO HELOC from OpenML (see fetch_heloc.py)
+    "heloc": (os.path.join(ROOT, "CounterFactualExplanations_PPO_MCTS", "data", "heloc.csv"), "RiskPerformance"),
 }
 
 
 class GenericTask:
     def __init__(self, dataset_name, model_class, n_factuals=25, gen_cf_for="neg_only", seed=0):
-        assert model_class in {"tree", "forest", "mlp"}
+        assert valid_model_class(model_class), f"unknown model class {model_class}"
         assert dataset_name in REGISTRY, f"unknown generic dataset {dataset_name}"
         self.dataset_name = dataset_name
         self.model_class = model_class
@@ -62,19 +64,11 @@ class GenericTask:
 
         X = enc.values.astype(float)
         Xtr, Xte, ytr, yte = train_test_split(X, y, test_size=0.3, random_state=seed, stratify=y)
-        if model_class == "forest":
-            self.sklearn_model = RandomForestClassifier(
-                n_estimators=FOREST_N_ESTIMATORS, random_state=0).fit(Xtr, ytr)
-        elif model_class == "mlp":
-            # scaled pipeline: unscaled wide-range features make the raw MLP degenerate
-            from sklearn.neural_network import MLPClassifier
-            from sklearn.pipeline import make_pipeline
-            from sklearn.preprocessing import StandardScaler
-            self.sklearn_model = make_pipeline(
-                StandardScaler(),
-                MLPClassifier(hidden_layer_sizes=(10, 10), max_iter=500, random_state=0)).fit(Xtr, ytr)
-        else:
+        if model_class == "tree":
             self.sklearn_model = DecisionTreeClassifier(random_state=0).fit(Xtr, ytr)
+        else:
+            self.sklearn_model = build_model(model_class, Xtr, ytr, scale=True)
+        self.mace_ok = mace_ok(model_class, scaled_mlp=True)
         self.black_box = CountingModel(self.sklearn_model)  # every black-box query goes through this
         self.model = SklearnTorchModel(self.black_box)
 

@@ -18,8 +18,7 @@ import loadModel         # noqa: E402
 import normalizedDistance  # noqa: E402
 from query_count import CountingModel  # noqa: E402
 
-# 10 trees: MACE's SMT search is intractable on the library-default 100.
-FOREST_N_ESTIMATORS = 10
+from models import FOREST_N_ESTIMATORS, build_model, mace_ok, valid_model_class  # noqa: E402,F401
 
 
 class SklearnTorchModel:
@@ -53,7 +52,7 @@ class SklearnTorchModel:
 
 class MaceTask:
     def __init__(self, dataset_name, model_class, n_factuals=25, gen_cf_for="neg_only"):
-        assert model_class in {"tree", "forest", "mlp"}, "bridge supports non-hot tree/forest/mlp"
+        assert valid_model_class(model_class), f"unknown model class {model_class}"
         self.dataset_name = dataset_name
         self.model_class = model_class
         self.norm_type = "one_norm"
@@ -62,19 +61,14 @@ class MaceTask:
         self.dataset_obj = loadData.loadDataset(
             dataset_name, return_one_hot=False, load_from_cache=False, debug_flag=False
         )
-        if model_class == "forest":
-            from sklearn.ensemble import RandomForestClassifier
+        if model_class != "tree":
             X_train, _, y_train, _ = self.dataset_obj.getTrainTestSplit()
-            self.sklearn_model = RandomForestClassifier(
-                n_estimators=FOREST_N_ESTIMATORS, random_state=0).fit(X_train, y_train)
-        elif model_class == "mlp":
-            from sklearn.neural_network import MLPClassifier
-            X_train, _, y_train, _ = self.dataset_obj.getTrainTestSplit()
-            self.sklearn_model = MLPClassifier(
-                hidden_layer_sizes=(10, 10), max_iter=500, random_state=0).fit(X_train, y_train)
+            # MACE's loaders give bounded features; MLPs stay unscaled so MACE can encode them
+            self.sklearn_model = build_model(model_class, X_train, y_train, scale=False)
         else:
             self.sklearn_model = loadModel.loadModelForDataset(
                 model_class, dataset_name, experiment_folder_name=None)
+        self.mace_ok = mace_ok(model_class, scaled_mlp=False)
         self.black_box = CountingModel(self.sklearn_model)  # every black-box query goes through this
         self.model = SklearnTorchModel(self.black_box)
 
