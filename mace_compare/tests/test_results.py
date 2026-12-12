@@ -34,3 +34,18 @@ def test_cli_defaults():
     from compare import build_parser
     a = build_parser().parse_args([])
     assert a.out == "_results_ijcai" and a.seeds == [0] and a.tag == "" and a.timeout == 200.0
+
+
+def test_row_records_edit_magnitudes(diabetes_tree):
+    import json
+    import numpy as np
+    from metrics import build_row
+    t = diabetes_tree
+    x = t.factuals.iloc[0][t.input_cols].values.astype(float)
+    cf = x.copy()
+    cf[1] += 10
+    row = build_row(t, "m", 0, x, cf, True, 0.1)
+    edit = json.loads(row["edit"])
+    assert list(edit) == [t.input_cols[1]]
+    assert abs(edit[t.input_cols[1]] - 10 / t._range[1]) < 1e-3
+    assert build_row(t, "m", 0, x, None, False, 0.1)["edit"] == ""

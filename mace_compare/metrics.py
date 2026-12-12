@@ -31,8 +31,11 @@ def build_row(task, method, sid, factual, cf, found, gen_time, train_time=0.0,
         dist = task.mace_distance(factual, cf)
         nchg = int(np.sum(np.asarray(factual) != np.asarray(cf)))
         plaus = plausibility(task, cf)
+        delta = np.abs(np.asarray(cf, dtype=float) - np.asarray(factual, dtype=float)) / task._range
+        edit = json.dumps({c: round(float(v), 4) for c, v in zip(task.input_cols, delta) if v > 0})
     else:
         dist = nchg = plaus = np.nan
+        edit = ""
     return dict(method=method, dataset=task.dataset_name, model=task.model_class,
                 sample=sid, found=int(bool(found)), distance=dist, sparsity=nchg,
                 plausibility=plaus, time=round(float(gen_time), 4),
@@ -41,4 +44,5 @@ def build_row(task, method, sid, factual, cf, found, gen_time, train_time=0.0,
                 train_queries=int(train_queries), seed=int(seed),
                 status=status or ("ok" if found else "fail"),
                 **quality,
+                edit=edit,  # per-feature |cf - x| / range, changed features only
                 cf=json.dumps([float(v) for v in cf]) if (found and cf is not None) else "")
