@@ -1,6 +1,7 @@
 """RGCF: reward-guided counterfactual search over observed feature values.
 Model-agnostic (predict/predict_proba only); reward = validity + proximity
 + sparsity + plausibility."""
+import os
 
 import time
 import numpy as np
@@ -24,12 +25,16 @@ class RGCF:
         self.value_source = value_source
         self.w_valid, self.w_prox, self.w_spars = w_valid, w_prox, w_spars
         self.w_plaus = w_plaus
+        if os.environ.get("RGCF_WEIGHTS"):  # weight-sensitivity sweep: "wv,wp,ws,wl"
+            self.w_valid, self.w_prox, self.w_spars, self.w_plaus = map(float, os.environ["RGCF_WEIGHTS"].split(","))
         self.max_iters = max_iters
         self.n_grid = n_grid
         self.rng = np.random.default_rng(seed)
 
         cols = task.input_cols
         self.n = len(cols)
+        # nominal codes carry no order: never bisect between two of them
+        self.nominal = [c in getattr(task, "nominal_cols", set()) for c in cols]
         # actionable + mutable mask and per-feature candidate value pools (data-driven)
         df = task.train_frame  # observed values from the training split only
         self.values = [np.unique(df[c].values.astype(float)) for c in cols]
@@ -127,8 +132,8 @@ class RGCF:
             if self.task.predict_row(self.task.round_ints(trial)) == target:
                 hi = float(v)
                 break
-        if hi is None:
-            return None
+        if hi is None or self.nominal[idx]:
+            return hi
         lo = float(factual[idx])  # factual side (does not flip)
         for _ in range(steps):
             mid = (lo + hi) / 2.0
@@ -209,7 +214,7 @@ class RGCF:
         """Shrink each changed feature back toward the factual while the flip holds."""
         cf = cf.copy()
         for i in range(self.n):
-            if factual[i] == cf[i]:
+            if factual[i] == cf[i] or self.nominal[i]:
                 continue
             lo, hi = float(factual[i]), float(cf[i])  # lo=factual side, hi=current cf
             for _ in range(steps):

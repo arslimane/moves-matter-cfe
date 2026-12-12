@@ -51,3 +51,24 @@ def test_rgcfrl_emits_raw_and_r(diabetes_tree):
         assert b["queries"] >= a["queries"] and b["time"] >= a["time"]
         if a["found"]:
             assert b["distance"] <= a["distance"] + 1e-12
+
+
+def test_refine_never_bisects_nominal_codes(german_tree, monkeypatch):
+    import numpy as np
+    from our_method import RGCF
+    t = german_tree
+    r = RGCF(t)
+    cols = list(t.input_cols)
+    nom = [j for j, c in enumerate(cols) if c in t.nominal_cols]
+    num = [j for j, c in enumerate(cols) if c not in t.nominal_cols and t._range[j] > 4]
+    assert nom and num
+    x = t.factuals.iloc[0][cols].values.astype(float)
+    j = next(j for j in nom if len(np.unique(t.train_frame[cols[j]])) >= 3)
+    levels = np.unique(t.train_frame[cols[j]].values.astype(float))
+    cf = x.copy()
+    cf[j] = levels[-1] if x[j] != levels[-1] else levels[0]
+    cf[num[0]] = x[num[0]] + t._range[num[0]] / 2
+    monkeypatch.setattr(t, "predict_row", lambda z: 1)  # every candidate "flips"
+    out = r._refine(x, cf, 1)
+    assert out[j] == cf[j]                                # nominal edit kept whole
+    assert abs(out[num[0]] - x[num[0]]) < abs(cf[num[0]] - x[num[0]])  # numeric edit shrunk
