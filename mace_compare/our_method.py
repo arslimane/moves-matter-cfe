@@ -17,8 +17,11 @@ def observed_grid(pool, n_grid):
 
 class RGCF:
     def __init__(self, task, w_valid=1.0, w_prox=0.30, w_spars=0.20,
-                 w_plaus=0.20, max_iters=200, n_grid=9, seed=0):
+                 w_plaus=0.20, max_iters=200, n_grid=9, seed=0, value_source=None):
         self.task = task
+        # None = RGCF-Search as reported (scan: all observed values, fallback: quantile grid);
+        # a source name from value_sources.SOURCES sets both pools (ablation grid)
+        self.value_source = value_source
         self.w_valid, self.w_prox, self.w_spars = w_valid, w_prox, w_spars
         self.w_plaus = w_plaus
         self.max_iters = max_iters
@@ -28,7 +31,7 @@ class RGCF:
         cols = task.input_cols
         self.n = len(cols)
         # actionable + mutable mask and per-feature candidate value pools (data-driven)
-        df = task.dataset_obj.data_frame_kurz
+        df = task.train_frame  # observed values from the training split only
         self.values = [np.unique(df[c].values.astype(float)) for c in cols]
         self.actionable = []
         self.direction = []  # 'any' / 'inc' / 'dec' / None(fixed)
@@ -52,6 +55,11 @@ class RGCF:
     def _candidates(self, factual, cur, idx):
         c = self.task.input_cols[idx]
         cur_v = cur[idx]
+        if self.value_source is not None:
+            from value_sources import value_pool
+            pool = value_pool(self.task, idx, factual, self.value_source, self.n_grid,
+                              self.direction[idx])
+            return [float(v) for v in pool if v != cur_v]
         pool = self.values[idx]
         pool = observed_grid(pool, self.n_grid)
         out = []
@@ -74,6 +82,10 @@ class RGCF:
         """
         c = float(factual[idx])
         d = self.direction[idx]
+        if self.value_source is not None:
+            from value_sources import value_pool
+            vals = value_pool(self.task, idx, factual, self.value_source, self.n_grid, d).tolist()
+            return sorted(vals, key=lambda v: abs(v - c))
         vals = [float(v) for v in self.values[idx] if float(v) != c]
         if d == "inc":
             vals = [v for v in vals if v >= factual[idx]]
@@ -157,6 +169,15 @@ class RGCF:
             return cf1, True, time.perf_counter() - t0
 
         # 2) fallback: reward-guided greedy over the full grid (preserves coverage)
+        cur, found = self.greedy_search(factual, target)
+        if found:
+            cur = self._sparsify(factual, cur, target)
+            cur = self._refine(factual, cur, target)
+        elapsed = time.perf_counter() - t0
+        return (cur if found else None), found, elapsed
+
+    def greedy_search(self, factual, target):
+        """Reward-greedy multi-edit search; -> (candidate, found)."""
         cur = factual.copy()
         cur_r = self.reward(factual, cur, target)
 
@@ -177,13 +198,7 @@ class RGCF:
             cur[idx] = v
             cur = self.task.round_ints(cur)
             cur_r = best_r
-
-        found = self.task.predict_row(cur) == target
-        if found:
-            cur = self._sparsify(factual, cur, target)
-            cur = self._refine(factual, cur, target)
-        elapsed = time.perf_counter() - t0
-        return (cur if found else None), found, elapsed
+        return cur, self.task.predict_row(cur) == target
 
     def refine_cf(self, factual, cf, target):
         """Sparsify then shrink each edit toward the factual; keep `cf` if the result is not valid."""

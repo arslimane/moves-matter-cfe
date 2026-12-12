@@ -170,7 +170,9 @@ def _find_row(inner, factual):
 # --------------------------------------------------------------------------- #
 def _make_rgcf_env(task, max_steps=150, random_sampling=True):
     from rgcf_env import RGCFEnv
-    return RGCFEnv(task, max_steps=max_steps, use_random_sampling=random_sampling)
+    return RGCFEnv(task, max_steps=max_steps, use_random_sampling=random_sampling,
+                   n_grid=getattr(task, "n_grid", 9),
+                   value_source=getattr(task, "value_source", "quantile"))
 
 
 def _action_scores(model, obs):
@@ -199,7 +201,7 @@ def _refine(inner, task, model, best_state, target):
              else np.arange(len(inner.action_map)))
     best_cf, best_d = None, np.inf
     for a in order:
-        j, v = inner.action_map[int(a)]
+        j, v = inner.action_value(int(a), best_state)
         d = inner.rgcf.direction[j]
         if (d == "inc" and v < inner.original_features[j]) or \
            (d == "dec" and v > inner.original_features[j]):
@@ -297,7 +299,7 @@ def _grpo_refine(env, policy, best_state, target, task):
     order = np.argsort(scores)[::-1]
     best_cf, best_d = None, np.inf
     for a in order:
-        j, v = env.action_map[int(a)]
+        j, v = env.action_value(int(a), best_state)
         d = env.rgcf.direction[j]
         if (d == "inc" and v < env.original_features[j]) or \
            (d == "dec" and v > env.original_features[j]):

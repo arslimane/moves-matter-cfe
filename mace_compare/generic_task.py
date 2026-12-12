@@ -66,6 +66,7 @@ class GenericTask:
 
         X = enc.values.astype(float)
         Xtr, Xte, ytr, yte = train_test_split(X, y, test_size=0.3, random_state=seed, stratify=y)
+        self.train_frame = pd.DataFrame(Xtr, columns=self.input_cols)  # action space + reward NN
         if model_class == "tree":
             self.sklearn_model = DecisionTreeClassifier(random_state=0).fit(Xtr, ytr)
         else:

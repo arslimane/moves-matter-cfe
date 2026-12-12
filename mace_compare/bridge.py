@@ -80,6 +80,7 @@ class MaceTask:
 
         # Factuals: test split, restricted to the predicted class MACE explains.
         X_train, X_test, y_train, y_test = self.dataset_obj.getTrainTestSplit()
+        self.train_frame = X_train[self.input_cols].reset_index(drop=True)  # action space + reward NN
         pred = self.sklearn_model.predict(X_test)
         test = X_test.copy()
         test[self.output_col] = pred

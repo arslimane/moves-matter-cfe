@@ -41,7 +41,7 @@ def evaluate(task, name, generate_fn):
 # method drivers
 # --------------------------------------------------------------------------- #
 def run_our(task):
-    rgcf = RGCF(task)
+    rgcf = RGCF(task, n_grid=getattr(task, "n_grid", 9))
     return evaluate(task, "our", rgcf.generate)
 
 
@@ -109,9 +109,32 @@ DRIVERS = {"our": lambda task, seed=0: run_our(task),
            "rgcfrl_ppo": _rgcfrl("ppo", RL_TIMESTEPS), "rgcfrl_a2c": _rgcfrl("a2c", RL_TIMESTEPS),
            "rgcfrl_dqn": _rgcfrl("dqn", RL_TIMESTEPS), "rgcfrl_ddqn": _rgcfrl("ddqn", RL_TIMESTEPS),
            "rgcfrl_grpo": run_rgcfrl_grpo}
+
+
+def _grid(source, opt):
+    """Ablation-grid driver: training-free optimizer `opt` over value source `source`."""
+    def driver(task, seed=0):
+        import search_grid as sg
+        ng = getattr(task, "n_grid", 9)
+        if opt == "exh":
+            fn = lambda f: sg.exhaustive_single_edit(task, f, source, ng)
+        elif opt == "greedy":
+            fn = lambda f: sg.greedy(task, f, source, ng)
+        else:  # random search with the same candidate budget as exhaustive
+            fn = lambda f: sg.random_search(task, f, source, sg.exhaustive_budget(task, f, source, ng),
+                                            seed=seed, n_grid=ng)
+        return evaluate(task, f"grid_{source}_{opt}", lambda f: fn(task.round_ints(f)))
+    return driver
+
+
+for _src in ("uniform", "quantile", "all", "increment", "hybrid"):
+    for _opt in ("exh", "greedy", "rand"):
+        DRIVERS[f"grid_{_src}_{_opt}"] = _grid(_src, _opt)
+
 # methods with a training seed; every other method runs once with seed 0
 SEEDED = {"ppo", "a2c", "dqn", "ddqn", "grpo",
           "rgcfrl_ppo", "rgcfrl_a2c", "rgcfrl_dqn", "rgcfrl_ddqn", "rgcfrl_grpo"}
+SEEDED |= {f"grid_{s}_rand" for s in ("uniform", "quantile", "all", "increment", "hybrid")}
 KEY = ["dataset", "model", "method", "seed", "sample"]
 
 
@@ -137,6 +160,8 @@ def build_parser():
     ap.add_argument("--seeds", nargs="+", type=int, default=[0], help="training seeds (RL methods only)")
     ap.add_argument("--tag", default="", help="appended to method names as name@tag")
     ap.add_argument("--timeout", type=float, default=200.0, help="per-instance timeout for exact methods (s)")
+    ap.add_argument("--source", default="quantile", help="RGCF-RL value source (ablation grid)")
+    ap.add_argument("--ngrid", type=int, default=9, help="quantile grid size for RGCF / grid methods")
     return ap
 
 
@@ -173,6 +198,7 @@ def main():
                 print(f"  [skip task] {ds}/{mc}: no negative-class instances under this model")
                 continue
             task.timeout = args.timeout
+            task.value_source, task.n_grid = args.source, args.ngrid
             for method in args.methods:
                 if method not in DRIVERS:
                     print(f"  [skip] unknown method {method}")

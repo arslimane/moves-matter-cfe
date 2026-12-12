@@ -6,12 +6,12 @@ import numpy as np
 import gymnasium as gym
 from gymnasium import spaces
 
-from our_method import RGCF, observed_grid
+from our_method import RGCF
 
 
 class RGCFEnv:
     def __init__(self, task, max_steps=150, use_random_sampling=True,
-                 n_grid=9, seed=0, train_mode=True, w_stag=0.10):
+                 n_grid=9, seed=0, train_mode=True, w_stag=0.10, value_source="quantile"):
         self.task = task
         self.max_steps = max_steps
         self.use_random_sampling = use_random_sampling
@@ -24,17 +24,21 @@ class RGCFEnv:
         self.cols = task.input_cols
         self.n = len(self.cols)
 
-        # flat (feature, value) action map; direction constraints enforced at apply time
-        self.action_map = []
+        # flat (feature, value) action map; direction constraints enforced at apply time.
+        # action_rel[a]: the value is a delta added to the current value (increment moves)
+        from value_sources import base_pool, deltas
+        self.action_map, self.action_rel = [], []
         for j in range(self.n):
             if not self.rgcf.actionable[j]:
                 continue
-            pool = self.rgcf.values[j]
-            pool = observed_grid(pool, n_grid)
-            for v in np.unique(np.asarray(pool, dtype=float)):
+            pool = base_pool(task, j, value_source, n_grid)
+            rel = pool is None
+            for v in (deltas(task, j) if rel else np.unique(np.asarray(pool, dtype=float))):
                 self.action_map.append((j, float(v)))
+                self.action_rel.append(rel)
         if not self.action_map:  # degenerate guard
             self.action_map.append((0, float(self.rgcf.values[0][0])))
+            self.action_rel.append(False)
         self.action_space = spaces.Discrete(len(self.action_map))
 
         # ---- factual population (matches bridge.write_env_csv) --------------
@@ -105,8 +109,13 @@ class RGCFEnv:
         self._best_margin = float(self.task.proba_row(self.original_features)[self.target])
         return self._get_observation()
 
-    def step(self, action):
+    def action_value(self, action, state):
+        """(feature, absolute value) that `action` assigns from `state`."""
         j, v = self.action_map[int(action)]
+        return (j, float(state[j]) + v) if self.action_rel[int(action)] else (j, v)
+
+    def step(self, action):
+        j, v = self.action_value(action, self.modified_features)
         d = self.rgcf.direction[j]
         # enforce actionability w.r.t. the factual; invalid direction = no-op
         ok = True
