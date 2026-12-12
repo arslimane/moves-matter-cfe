@@ -241,7 +241,7 @@ def datasets_table(df, path):
     from compare import make_task
     from methods_rl import _make_env, _make_rgcf_env
     rows = []
-    for ds in ["adult", "credit", "compass", "german", "bank", "diabetes"]:
+    for ds in ["adult", "credit", "compass", "german", "bank", "diabetes", "heloc"]:
         try:
             t = make_task(ds, "tree", 5)
             a, ag = _make_rgcf_env(t).action_space.n, _make_env(t).action_space.n
@@ -337,10 +337,18 @@ def scaling_fig(df, path):
     plt.close(fig)
 
 
+def cd_methods(df, metric):
+    """Methods in the CD diagram; exact solvers have no query count, so they sit out the queries one."""
+    cands = ["mace", "our", "rgcfrl_ppo_r", "rgcfrl_dqn_r", "nice", "dice", "ppo"]
+    if metric == "queries":
+        cands = [m for m in cands if m not in stats.EXACT]
+    return [m for m in cands if m in set(df["method"])]
+
+
 def cd_fig(df, metric, path):
     """Critical-difference diagram (Demsar 2006) over (dataset, model) settings."""
     plt = _plt()
-    methods = [m for m in ["mace", "our", "rgcfrl_ppo_r", "rgcfrl_dqn_r", "nice", "dice", "ppo"] if m in set(df["method"])]
+    methods = cd_methods(df, metric)
     d = scope(df, TREES, methods)
     fig, ax = plt.subplots(figsize=(3.4, 1.6))
     ax.axis("off")

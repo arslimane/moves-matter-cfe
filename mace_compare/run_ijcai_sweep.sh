@@ -25,7 +25,7 @@ N=${N:-100}
 SEEDS=${SEEDS:-"0 1 2 3 4"}
 # rf100/xgb: spec rule drops them to 3 seeds if one PPO training exceeds 10 min (see log header)
 SEEDS_HEAVY=${SEEDS_HEAVY:-$SEEDS}
-DATASETS=${DATASETS:-"adult credit compass german bank diabetes"}
+DATASETS=${DATASETS:-"adult credit compass german bank diabetes heloc"}
 LIGHT=${LIGHT:-"tree forest mlp mlp64"}
 HEAVY=${HEAVY:-"rf100 xgb"}
 NONEXACT="our dice dice_genetic certifai nice cfrl ppo a2c dqn ddqn grpo \
@@ -51,7 +51,8 @@ main)
       python compare.py -d "$ds" -m $LIGHT --methods $NONEXACT --seeds $SEEDS -n "$N" -o "$o" >> "$log" 2>&1
       python compare.py -d "$ds" -m $HEAVY --methods $NONEXACT --seeds $SEEDS_HEAVY -n "$N" -o "$o" >> "$log" 2>&1
       python compare.py -d "$ds" -m tree forest $HEAVY --methods mace ocean -n "$N" -o "$o" >> "$log" 2>&1
-      python compare.py -d "$ds" -m mlp mlp64 --methods mace -n "$((N < 10 ? N : 10))" -o "$o" >> "$log" 2>&1
+      # spec: MACE on MLPs gets 10 factuals and the 3-timeouts-in-a-row rule; main exact runs never skip
+      python compare.py -d "$ds" -m mlp mlp64 --methods mace -n "$((N < 10 ? N : 10))" --skip-after 3 -o "$o" >> "$log" 2>&1
       echo "[$(date +%T)] done main_$ds"
     ) &
   done ;;
@@ -69,7 +70,8 @@ ablation)
 scaling)
   for ds in ${SCALING_DATASETS:-adult credit}; do
     for t in 10 50 100 200; do for d in 4 8 none; do
-      job "scal_${ds}_${t}_$d" -d "$ds" -m "rf:$t:$d" --methods our rgcfrl_ppo mace ocean --seeds $SEEDS -n "${SCALING_N:-25}"
+      job "scal_${ds}_${t}_$d" -d "$ds" -m "rf:$t:$d" --methods our rgcfrl_ppo mace ocean --seeds $SEEDS \
+        -n "${SCALING_N:-25}" --skip-after 3
     done; done
   done ;;
 weights)

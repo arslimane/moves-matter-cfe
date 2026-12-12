@@ -42,3 +42,10 @@ def test_holm_monotone():
 def test_cd_value():
     from stats import nemenyi_cd
     assert abs(nemenyi_cd(4, 12) - 1.354) < 0.01
+
+
+def test_query_cd_excludes_methods_without_query_counts():
+    from make_paper_assets import cd_methods
+    df = pd.DataFrame(dict(method=["mace", "our", "nice", "ocean"], queries=[np.nan, 5, 3, np.nan]))
+    assert "mace" not in cd_methods(df, "queries") and "ocean" not in cd_methods(df, "queries")
+    assert "mace" in cd_methods(df, "distance")
