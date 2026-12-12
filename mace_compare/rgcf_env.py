@@ -6,7 +6,7 @@ import numpy as np
 import gymnasium as gym
 from gymnasium import spaces
 
-from our_method import RGCF
+from our_method import RGCF, observed_grid
 
 
 class RGCFEnv:
@@ -30,8 +30,7 @@ class RGCFEnv:
             if not self.rgcf.actionable[j]:
                 continue
             pool = self.rgcf.values[j]
-            if len(pool) > n_grid:
-                pool = np.quantile(pool, np.linspace(0, 1, n_grid))
+            pool = observed_grid(pool, n_grid)
             for v in np.unique(np.asarray(pool, dtype=float)):
                 self.action_map.append((j, float(v)))
         if not self.action_map:  # degenerate guard

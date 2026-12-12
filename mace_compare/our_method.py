@@ -7,6 +7,14 @@ import numpy as np
 from sklearn.neighbors import NearestNeighbors
 
 
+def observed_grid(pool, n_grid):
+    """Sorted unique pool values, thinned to <= n_grid observed order statistics."""
+    pool = np.unique(np.asarray(pool, dtype=float))
+    if len(pool) <= n_grid:
+        return pool
+    return np.unique(np.quantile(pool, np.linspace(0, 1, n_grid), method="nearest"))
+
+
 class RGCF:
     def __init__(self, task, w_valid=1.0, w_prox=0.30, w_spars=0.20,
                  w_plaus=0.20, max_iters=200, n_grid=9, seed=0):
@@ -45,8 +53,7 @@ class RGCF:
         c = self.task.input_cols[idx]
         cur_v = cur[idx]
         pool = self.values[idx]
-        if len(pool) > self.n_grid:  # subsample a grid spanning the range
-            pool = np.quantile(pool, np.linspace(0, 1, self.n_grid))
+        pool = observed_grid(pool, self.n_grid)
         out = []
         for v in pool:
             if v == cur_v:
