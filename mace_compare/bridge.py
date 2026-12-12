@@ -97,6 +97,9 @@ class MaceTask:
                 if self.dataset_obj.attributes_kurz[c].attr_type in
                 ("binary", "categorical", "ordinal"))
 
+        self.nominal_cols = {c for c in self.input_cols
+                             if self.dataset_obj.attributes_kurz[c].attr_type == "categorical"}
+
         # Per-feature bounds (for clipping / search ranges).
         self.lower = {c: self.dataset_obj.attributes_kurz[c].lower_bound for c in self.input_cols}
         self.upper = {c: self.dataset_obj.attributes_kurz[c].upper_bound for c in self.input_cols}

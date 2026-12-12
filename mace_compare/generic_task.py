@@ -45,10 +45,12 @@ class GenericTask:
         # label-encode categorical (object) columns and the outcome to integers
         enc = df[self.input_cols].copy()
         self._int_like = set()
+        self.nominal_cols = set()  # unordered categoricals (label-encoded strings)
         for c in self.input_cols:
             if enc[c].dtype == object:
                 enc[c] = LabelEncoder().fit_transform(enc[c].astype(str))
                 self._int_like.add(c)
+                self.nominal_cols.add(c)
             else:
                 col = enc[c].astype(float)
                 if np.allclose(col.values, np.round(col.values)):

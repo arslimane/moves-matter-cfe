@@ -5,6 +5,10 @@ import json
 
 import numpy as np
 
+from plaus_metrics import cf_quality
+
+QUALITY_KEYS = ("lof_outlier", "iforest_score", "gower_knn", "dist_nominal", "act_violations")
+
 
 def plausibility(task, cf_values, k=5):
     """Mean normalized-L1 distance from cf_values to its k nearest target-class points."""
@@ -21,7 +25,9 @@ def plausibility(task, cf_values, k=5):
 def build_row(task, method, sid, factual, cf, found, gen_time, train_time=0.0,
               queries=None, train_queries=0, seed=0, status=None):
     """One per-sample result row."""
+    quality = dict.fromkeys(QUALITY_KEYS, np.nan)
     if found and cf is not None:
+        quality = cf_quality(task, factual, cf)
         dist = task.mace_distance(factual, cf)
         nchg = int(np.sum(np.asarray(factual) != np.asarray(cf)))
         plaus = plausibility(task, cf)
@@ -34,4 +40,5 @@ def build_row(task, method, sid, factual, cf, found, gen_time, train_time=0.0,
                 queries=int(task.black_box.rows) if queries is None else queries,
                 train_queries=int(train_queries), seed=int(seed),
                 status=status or ("ok" if found else "fail"),
+                **quality,
                 cf=json.dumps([float(v) for v in cf]) if (found and cf is not None) else "")
