@@ -9,7 +9,9 @@ def test_counts_rows_in_batches():
     m = CountingModel(DecisionTreeClassifier(random_state=0).fit(X, X[:, 0] > 0.5))
     m.predict_proba(X[:7])
     assert m.rows == 7
-    m.predict(X[:2])
+    m.predict(X[:2])          # already scored: distinct-row counting
+    assert m.rows == 7
+    m.predict(X[7:9])
     assert m.rows == 9
     m.reset()
     assert m.rows == 0
@@ -30,3 +32,19 @@ def test_our_method_reports_queries(diabetes_tree):
     assert len(rows) == 5
     assert all(r["queries"] > 0 for r in rows)
     assert all(r["seed"] == 0 and "cf" in r and "train_queries" in r for r in rows)
+
+
+def test_counts_distinct_rows_until_reset():
+    import numpy as np
+    from sklearn.tree import DecisionTreeClassifier
+    from query_count import CountingModel
+    X = np.array([[0.0, 1.0], [1.0, 0.0], [0.5, 0.5]])
+    m = CountingModel(DecisionTreeClassifier(random_state=0).fit(X, [0, 1, 0]))
+    m.predict_proba(X[:1])
+    m.predict(X[0].reshape(1, -1))       # same row again: an implementation could have cached it
+    assert m.rows == 1
+    m.predict_proba(X)                   # two new rows
+    assert m.rows == 3
+    m.reset()
+    m.predict(X[:1])
+    assert m.rows == 1
