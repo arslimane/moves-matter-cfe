@@ -9,6 +9,12 @@ from gymnasium import spaces
 from our_method import RGCF
 
 
+def train_positions(task, X):
+    """Positions of the rows of X that occur in the task's training split."""
+    keys = {np.asarray(r, dtype=float).tobytes() for r in task.train_frame[task.input_cols].values}
+    return np.array([i for i, r in enumerate(np.asarray(X, dtype=float)) if r.tobytes() in keys], dtype=int)
+
+
 class RGCFEnv:
     def __init__(self, task, max_steps=150, use_random_sampling=True,
                  n_grid=9, seed=0, train_mode=True, w_stag=0.10, value_source="quantile"):
@@ -58,7 +64,9 @@ class RGCFEnv:
         # curriculum difficulty = confidence in the predicted class
         proba_all = self.task.black_box.predict_proba(self._data)
         self.difficulty = proba_all.max(axis=1)        # in [0.5, 1]; higher = harder
-        self.pool = np.arange(len(self._data))         # default: all instances
+        # training episodes start only from training-split rows; test factuals are explained, never trained on
+        self.train_pool = train_positions(task, self._data)
+        self.pool = self.train_pool
 
         self.current_instance_idx = 0
         self.original_features = None
@@ -75,8 +83,9 @@ class RGCFEnv:
                                             shape=(obs_dim,), dtype=np.float32)
 
     def set_pool(self, indices):
-        """Restrict training-time instance sampling to `indices` (curriculum)."""
-        self.pool = np.asarray(indices, dtype=int) if len(indices) else np.arange(len(self._data))
+        """Restrict training-time instance sampling to `indices` (curriculum), within the training rows."""
+        pool = np.intersect1d(np.asarray(indices, dtype=int), self.train_pool)
+        self.pool = pool if len(pool) else self.train_pool
 
     # ----------------------------------------------------------------------- #
     def _norm(self, x):

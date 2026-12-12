@@ -59,6 +59,7 @@ def _algo(name):
 def run_rl(task, algo="ppo", total_timesteps=20000, max_steps=150, tries=10, seed=0):
     """Train an SB3 policy on the bridge env, then greedily generate CFs."""
     inner = _make_env(task, max_steps=max_steps, random_sampling=True)
+    _restrict_to_train(inner, task, seed=seed)
     env = GymnasiumAdapter(inner)
 
     Algo = _algo(algo)
@@ -135,6 +136,26 @@ def _seed_everything(seed):
     random.seed(seed)
     np.random.seed(seed)
     torch.manual_seed(seed)
+
+
+def _restrict_to_train(env, task, seed=0):
+    """Generic envs sample episodes over their whole CSV; draw training episodes from training-split
+    rows only (generation sets current_instance_idx with random sampling off, so it is unaffected)."""
+    from rgcf_env import train_positions
+    pool = train_positions(task, env.tab_dataset.iloc[:, :-1].values)
+    rng = np.random.default_rng(seed)
+    orig = env.reset
+
+    def reset(*args, **kwargs):
+        if not env.use_random_sampling or args or kwargs.get("instance_idx") is not None:
+            return orig(*args, **kwargs)
+        env.current_instance_idx = int(rng.choice(pool))
+        env.use_random_sampling = False
+        try:
+            return orig(*args, **kwargs)
+        finally:
+            env.use_random_sampling = True
+    env.reset = reset
 
 
 def _count_steps(env):
@@ -394,6 +415,7 @@ def run_grpo(task, total_timesteps=20000, seed=0, steps_per_iteration=6, max_ste
     _seed_everything(seed)
     env = GRPOEnv(dataset_path=csv, model=task.model, label_encoders={}, scaler=None,
                   constraints={}, use_random_sampling=True, max_steps=max_steps, verbose=0)
+    _restrict_to_train(env, task, seed=seed)
     _count_steps(env)
     policy = GRPOPolicy(env.observation_space.shape[0], env.action_space.n, hidden_dims=GRPO_HIDDEN)
     trainer = GRPOTrainer(env=env, policy=policy, group_size=4, kl_coef=0.01, mu_iterations=4)
