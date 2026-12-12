@@ -31,6 +31,7 @@ def evaluate(task, name, generate_fn):
     cols = task.input_cols
     for sid in range(len(task.factuals)):
         factual = task.factuals.iloc[sid][cols].values.astype(float)
+        task.black_box.reset()
         cf, found, secs = generate_fn(factual)
         rows.append(build_row(task, name, sid, factual, cf, found, secs))
     return rows
@@ -147,6 +148,7 @@ def main():
                     print(f"  [skip] unknown method {method}")
                     continue
                 t0 = time.perf_counter()
+                task.black_box.reset()  # RL drivers read training queries from here
                 try:
                     rows = DRIVERS[method](task)
                 except Exception as e:

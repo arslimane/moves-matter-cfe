@@ -12,6 +12,7 @@ from sklearn.ensemble import RandomForestClassifier
 from sklearn.model_selection import train_test_split
 
 from bridge import SklearnTorchModel, FOREST_N_ESTIMATORS
+from query_count import CountingModel
 import loadData  # bridge already put the MACE dir on sys.path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -74,7 +75,8 @@ class GenericTask:
                 MLPClassifier(hidden_layer_sizes=(10, 10), max_iter=500, random_state=0)).fit(Xtr, ytr)
         else:
             self.sklearn_model = DecisionTreeClassifier(random_state=0).fit(Xtr, ytr)
-        self.model = SklearnTorchModel(self.sklearn_model)
+        self.black_box = CountingModel(self.sklearn_model)  # every black-box query goes through this
+        self.model = SklearnTorchModel(self.black_box)
 
         # bounds, integer columns, attribute shim (all features mutable, no direction)
         self.lower = {c: float(enc[c].min()) for c in self.input_cols}
@@ -116,10 +118,10 @@ class GenericTask:
 
     # ----- prediction helpers ----------------------------------------------
     def predict_row(self, values):
-        return int(self.sklearn_model.predict(np.asarray(values, dtype=float).reshape(1, -1))[0])
+        return int(self.black_box.predict(np.asarray(values, dtype=float).reshape(1, -1))[0])
 
     def proba_row(self, values):
-        return self.sklearn_model.predict_proba(np.asarray(values, dtype=float).reshape(1, -1))[0]
+        return self.black_box.predict_proba(np.asarray(values, dtype=float).reshape(1, -1))[0]
 
     # ----- shared metric: normalized one-norm (per-feature range-scaled L1) --
     def mace_distance(self, factual_values, cf_values):

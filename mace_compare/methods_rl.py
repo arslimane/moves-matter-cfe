@@ -70,6 +70,7 @@ def run_rl(task, algo="ppo", total_timesteps=20000, max_steps=150, tries=10, see
     t0 = time.perf_counter()
     model.learn(total_timesteps=total_timesteps)
     train_time = time.perf_counter() - t0
+    train_queries = task.black_box.rows
 
     # generation: deterministic rollouts, keep nearest valid flip per factual
     inner.use_random_sampling = False
@@ -78,6 +79,7 @@ def run_rl(task, algo="ppo", total_timesteps=20000, max_steps=150, tries=10, see
     for sid in range(len(task.factuals)):
         # locate this factual's row index in the env csv (match feature values)
         factual = task.factuals.iloc[sid][cols].values.astype(float)
+        task.black_box.reset()
         idx = _find_row(inner, factual)
         inner.current_instance_idx = idx
         best_cf, best_d = None, np.inf
@@ -98,7 +100,8 @@ def run_rl(task, algo="ppo", total_timesteps=20000, max_steps=150, tries=10, see
                     break
         secs = time.perf_counter() - t1
         rows.append(build_row(task, algo, sid, factual, best_cf,
-                              best_cf is not None, secs, train_time))
+                              best_cf is not None, secs, train_time,
+                              train_queries=train_queries))
     return rows
 
 
@@ -181,6 +184,7 @@ def run_rgcfrl(task, algo="ppo", total_timesteps=20000, max_steps=150, tries=10,
         inner.set_pool(keep)
         model.learn(total_timesteps=per_phase, reset_num_timesteps=(p == 0))
     train_time = time.perf_counter() - t0
+    train_queries = task.black_box.rows
 
     # ---- generation: budget-aware rollouts + refinement -----------------------
     inner.train_mode = False           # disable stagnation penalty at eval
@@ -189,6 +193,7 @@ def run_rgcfrl(task, algo="ppo", total_timesteps=20000, max_steps=150, tries=10,
     rows = []
     for sid in range(len(task.factuals)):
         factual = task.factuals.iloc[sid][cols].values.astype(float)
+        task.black_box.reset()
         inner.current_instance_idx = _find_row(inner, factual)
         best_cf, best_d = None, np.inf
         best_state, best_margin = None, -np.inf
@@ -221,7 +226,8 @@ def run_rgcfrl(task, algo="ppo", total_timesteps=20000, max_steps=150, tries=10,
                 best_cf, best_d = cf, task.mace_distance(inner.original_features, cf)
         secs = time.perf_counter() - t1
         rows.append(build_row(task, f"rgcfrl_{algo}", sid, factual, best_cf,
-                              best_cf is not None, secs, train_time))
+                              best_cf is not None, secs, train_time,
+                              train_queries=train_queries))
     return rows
 
 
@@ -267,6 +273,7 @@ def run_rgcfrl_grpo(task, total_iterations=6, steps_per_iteration=6, max_steps=1
             for _ in range(steps_per_iteration):
                 trainer.train_step(num_episodes=5)
     train_time = time.perf_counter() - t0
+    train_queries = task.black_box.rows
 
     env.train_mode = False
     env.use_random_sampling = False
@@ -275,6 +282,7 @@ def run_rgcfrl_grpo(task, total_iterations=6, steps_per_iteration=6, max_steps=1
     rows = []
     for sid in range(len(task.factuals)):
         factual = task.factuals.iloc[sid][cols].values.astype(float)
+        task.black_box.reset()
         env.current_instance_idx = _find_row(env, factual)
         best_cf, best_d = None, np.inf
         best_state, best_margin = None, -np.inf
@@ -309,7 +317,8 @@ def run_rgcfrl_grpo(task, total_iterations=6, steps_per_iteration=6, max_steps=1
                 best_cf, best_d = cf, task.mace_distance(env.original_features, cf)
         secs = time.perf_counter() - t1
         rows.append(build_row(task, "rgcfrl_grpo", sid, factual, best_cf,
-                              best_cf is not None, secs, train_time))
+                              best_cf is not None, secs, train_time,
+                              train_queries=train_queries))
     return rows
 
 
@@ -330,6 +339,7 @@ def run_grpo(task, total_iterations=6, steps_per_iteration=6, max_steps=150, tri
         for _ in range(steps_per_iteration):
             trainer.train_step(num_episodes=5)
     train_time = time.perf_counter() - t0
+    train_queries = task.black_box.rows
 
     env.use_random_sampling = False
     policy.eval()
@@ -337,6 +347,7 @@ def run_grpo(task, total_iterations=6, steps_per_iteration=6, max_steps=150, tri
     rows = []
     for sid in range(len(task.factuals)):
         factual = task.factuals.iloc[sid][cols].values.astype(float)
+        task.black_box.reset()
         env.current_instance_idx = _find_row(env, factual)
         best_cf, best_d = None, np.inf
         t1 = time.perf_counter()
@@ -357,5 +368,6 @@ def run_grpo(task, total_iterations=6, steps_per_iteration=6, max_steps=150, tri
                     break
         secs = time.perf_counter() - t1
         rows.append(build_row(task, "grpo", sid, factual, best_cf,
-                              best_cf is not None, secs, train_time))
+                              best_cf is not None, secs, train_time,
+                              train_queries=train_queries))
     return rows

@@ -52,7 +52,7 @@ class RGCFEnv:
         self.n_classes = int(len(self.task.proba_row(probe)))
 
         # curriculum difficulty = confidence in the predicted class
-        proba_all = self.task.sklearn_model.predict_proba(self._data)
+        proba_all = self.task.black_box.predict_proba(self._data)
         self.difficulty = proba_all.max(axis=1)        # in [0.5, 1]; higher = harder
         self.pool = np.arange(len(self._data))         # default: all instances
 

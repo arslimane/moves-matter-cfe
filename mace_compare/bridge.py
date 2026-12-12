@@ -16,6 +16,7 @@ for p in (MACE_DIR, os.path.join(MACE_DIR, "_data_main")):
 import loadData          # noqa: E402
 import loadModel         # noqa: E402
 import normalizedDistance  # noqa: E402
+from query_count import CountingModel  # noqa: E402
 
 # 10 trees: MACE's SMT search is intractable on the library-default 100.
 FOREST_N_ESTIMATORS = 10
@@ -74,7 +75,8 @@ class MaceTask:
         else:
             self.sklearn_model = loadModel.loadModelForDataset(
                 model_class, dataset_name, experiment_folder_name=None)
-        self.model = SklearnTorchModel(self.sklearn_model)
+        self.black_box = CountingModel(self.sklearn_model)  # every black-box query goes through this
+        self.model = SklearnTorchModel(self.black_box)
 
         self.input_cols = list(self.dataset_obj.getInputAttributeNames("kurz"))  # x0..xn
         self.output_col = self.dataset_obj.getOutputAttributeNames("kurz")[0]     # 'y'
@@ -125,10 +127,10 @@ class MaceTask:
     # ----- prediction helpers ----------------------------------------------
     def predict_row(self, values):
         """values: 1D array in input_cols order -> int class."""
-        return int(self.sklearn_model.predict(np.asarray(values, dtype=float).reshape(1, -1))[0])
+        return int(self.black_box.predict(np.asarray(values, dtype=float).reshape(1, -1))[0])
 
     def proba_row(self, values):
-        return self.sklearn_model.predict_proba(np.asarray(values, dtype=float).reshape(1, -1))[0]
+        return self.black_box.predict_proba(np.asarray(values, dtype=float).reshape(1, -1))[0]
 
     # ----- unified MACE metric ---------------------------------------------
     def mace_distance(self, factual_values, cf_values):

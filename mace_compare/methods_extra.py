@@ -23,12 +23,12 @@ class _ProbaModel:
 
 
 def _rows(task, name, results):
-    """results: list of (found, cf_values_or_None, seconds) aligned with factuals."""
+    """results: list of (found, cf_values_or_None, seconds, queries) aligned with factuals."""
     cols = task.input_cols
     out = []
-    for sid, (found, cf, secs) in enumerate(results):
+    for sid, (found, cf, secs, q) in enumerate(results):
         factual = task.factuals.iloc[sid][cols].values.astype(float)
-        out.append(build_row(task, name, sid, factual, cf, found, secs))
+        out.append(build_row(task, name, sid, factual, cf, found, secs, queries=q))
     return out
 
 
@@ -44,10 +44,12 @@ def run_certifai(task, generations=3):
     cert.set_distance("automatic", cert.tab_dataset)
 
     t0 = time.perf_counter()
-    cert.fit(model=_ProbaModel(task.sklearn_model), x=fac_df, pytorch=False,
+    task.black_box.reset()
+    cert.fit(model=_ProbaModel(task.black_box), x=fac_df, pytorch=False,
              classification=True, generations=generations, final_k=1, verbose=False)
     total = time.perf_counter() - t0
     per = total / max(len(fac_df), 1)
+    q_per = task.black_box.rows / max(len(fac_df), 1)  # batch fit: no per-factual count
 
     results = []
     for (sample, counterfacts, _dist) in cert.results:
@@ -55,12 +57,12 @@ def run_certifai(task, generations=3):
             cf = task.round_ints(np.asarray(counterfacts[0][:len(cols)], dtype=float))
             factual = sample[cols].values[0].astype(float)
             found = task.predict_row(cf) != task.predict_row(factual)
-            results.append((found, cf if found else None, per))
+            results.append((found, cf if found else None, per, q_per))
         else:
-            results.append((False, None, per))
+            results.append((False, None, per, q_per))
     # cert.results may be shorter if class_specific filtered; pad
     while len(results) < len(task.factuals):
-        results.append((False, None, per))
+        results.append((False, None, per, q_per))
     return _rows(task, "certifai", results[:len(task.factuals)])
 
 
@@ -70,23 +72,25 @@ def run_dice(task, total_CFs=1):
     df = task.dataset_obj.data_frame_kurz[cols + [task.output_col]].copy()
     df[task.output_col] = df[task.output_col].astype(int)
     d = dice_ml.Data(dataframe=df, continuous_features=list(cols), outcome_name=task.output_col)
-    m = dice_ml.Model(model=task.sklearn_model, backend="sklearn")
+    m = dice_ml.Model(model=task.black_box, backend="sklearn")
     exp = dice_ml.Dice(d, m, method="random")
 
     results = []
     for sid in range(len(task.factuals)):
         factual = task.factuals.iloc[sid][cols].values.astype(float)
         query = pd.DataFrame([factual], columns=list(cols))
+        task.black_box.reset()
         t0 = time.perf_counter()
         try:
             res = exp.generate_counterfactuals(query, total_CFs=total_CFs, desired_class="opposite")
             secs = time.perf_counter() - t0
+            q = task.black_box.rows  # before our own validity check below
             cf_df = res.cf_examples_list[0].final_cfs_df
             if cf_df is None or len(cf_df) == 0:
-                results.append((False, None, secs)); continue
+                results.append((False, None, secs, q)); continue
             cf = task.round_ints(cf_df[cols].iloc[0].values.astype(float))
             found = task.predict_row(cf) != task.predict_row(factual)
-            results.append((found, cf if found else None, secs))
+            results.append((found, cf if found else None, secs, q))
         except Exception:
-            results.append((False, None, time.perf_counter() - t0))
+            results.append((False, None, time.perf_counter() - t0, task.black_box.rows))
     return _rows(task, "dice", results)
