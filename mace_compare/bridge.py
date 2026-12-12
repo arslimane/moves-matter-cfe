@@ -69,8 +69,15 @@ class MaceTask:
             # MACE's loaders give bounded features; MLPs stay unscaled so MACE can encode them
             self.sklearn_model = build_model(model_class, X_train, y_train, scale=False)
         else:
-            self.sklearn_model = loadModel.loadModelForDataset(
-                model_class, dataset_name, experiment_folder_name=None)
+            # MACE's DecisionTreeClassifier() draws on numpy's global RNG; the exact-solver worker
+            # rebuilds this task in its own process, so pin it or the two explain different trees.
+            rng_state = np.random.get_state()
+            np.random.seed(loadModel.RANDOM_SEED)
+            try:
+                self.sklearn_model = loadModel.loadModelForDataset(
+                    model_class, dataset_name, experiment_folder_name=None)
+            finally:
+                np.random.set_state(rng_state)
         self.mace_ok = mace_ok(model_class, scaled_mlp=False)
         self.black_box = CountingModel(self.sklearn_model)  # every black-box query goes through this
         self.model = SklearnTorchModel(self.black_box)
