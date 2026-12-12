@@ -22,3 +22,11 @@ def test_dice_genetic_runs(diabetes_tree):
     rows = run_dice(diabetes_tree, method="genetic")
     _check(diabetes_tree, rows, 0.6)
     assert all(r["method"] == "dice_genetic" for r in rows)
+
+
+def test_cfrl_runs(diabetes_tree):
+    from methods_extra import run_cfrl
+    rows = run_cfrl(diabetes_tree, seed=0, train_steps=300, ae_epochs=3)
+    assert len(rows) == 5
+    _check(diabetes_tree, rows, 0.0)
+    assert all(r["method"] == "cfrl" and r["train_time"] > 0 and r["train_queries"] > 0 for r in rows)

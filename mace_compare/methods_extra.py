@@ -120,3 +120,90 @@ def run_nice(task):
         except Exception:
             results.append((False, None, time.perf_counter() - t0, task.black_box.rows))
     return _rows(task, "nice", results)
+
+
+CFRL_TRAIN_STEPS = 20000  # alibi default is 1e5; capped to the RL budget (see ledger ruling)
+CFRL_AE_EPOCHS = 50
+
+
+def run_cfrl(task, seed=0, train_steps=CFRL_TRAIN_STEPS, ae_epochs=CFRL_AE_EPOCHS):
+    """CFRL (Samoilescu et al.): alibi CounterfactualRLTabular, PyTorch backend, alibi defaults
+    except train_steps. Heterogeneous AE + actor-critic trained on the train split; black-box only."""
+    import torch
+    from torch import nn
+    from torch.utils.data import DataLoader, Dataset
+    from alibi.explainers import CounterfactualRLTabular
+    from alibi.explainers.backends.cfrl_tabular import get_he_preprocessor
+    from alibi.models.pytorch.autoencoder import HeAE
+    from alibi.models.pytorch.cfrl_models import ADULTEncoder, ADULTDecoder
+
+    torch.manual_seed(seed)
+    np.random.seed(seed)
+    cols = list(task.input_cols)
+    Xtr = task.train_frame[cols].values.astype(float)
+    cat = [j for j, c in enumerate(cols) if c in task.nominal_cols]
+    num = [j for j in range(len(cols)) if j not in cat]
+    levels = {j: np.unique(Xtr[:, j]) for j in cat}
+
+    def to_codes(X):  # nominal values -> 0..k-1 (alibi's label encoding)
+        X = np.array(X, dtype=float, copy=True)
+        for j in cat:
+            X[:, j] = np.clip(np.searchsorted(levels[j], X[:, j]), 0, len(levels[j]) - 1)
+        return X
+
+    def from_codes(X):
+        X = np.array(X, dtype=float, copy=True)
+        for j in cat:
+            X[:, j] = levels[j][np.clip(np.rint(X[:, j]).astype(int), 0, len(levels[j]) - 1)]
+        return X
+
+    category_map = {j: [str(v) for v in levels[j]] for j in cat}
+    Xc = to_codes(Xtr)
+    pre, inv = get_he_preprocessor(X=Xc, feature_names=cols, category_map=category_map)
+    Xin = pre(Xc).astype(np.float32)
+
+    class _AEData(Dataset):
+        def __len__(self):
+            return len(Xin)
+
+        def __getitem__(self, i):
+            ys = [torch.tensor(Xin[i, :len(num)])] + [torch.tensor(int(Xc[i, j])) for j in cat]
+            return torch.tensor(Xin[i]), ys
+
+    latent = 15
+    heae = HeAE(encoder=ADULTEncoder(hidden_dim=128, latent_dim=latent),
+                decoder=ADULTDecoder(hidden_dim=128, output_dims=[len(num)] + [len(levels[j]) for j in cat]))
+    heae.compile(optimizer=torch.optim.Adam(heae.parameters(), lr=1e-3),
+                 loss=[nn.MSELoss()] + [nn.CrossEntropyLoss()] * len(cat),
+                 loss_weights=[1.0] + [1.0 / max(len(cat), 1)] * len(cat), metrics={})  # dict = multi-head
+
+    task.black_box.reset()
+    t0 = time.perf_counter()
+    heae.fit(DataLoader(_AEData(), batch_size=128, shuffle=True), epochs=ae_epochs)
+    explainer = CounterfactualRLTabular(
+        predictor=lambda Z: task.black_box.predict_proba(from_codes(Z)),
+        encoder=heae.encoder, decoder=heae.decoder, latent_dim=latent,
+        encoder_preprocessor=pre, decoder_inv_preprocessor=inv,
+        coeff_sparsity=0.5, coeff_consistency=0.5, feature_names=cols, category_map=category_map,
+        immutable_features=[], ranges={}, train_steps=train_steps, num_workers=0,  # Windows: no DataLoader forks
+        backend="pytorch", seed=seed)
+    explainer.fit(X=Xc)
+    train_time, train_queries = time.perf_counter() - t0, task.black_box.rows
+
+    results = []
+    for sid in range(len(task.factuals)):
+        factual = task.factuals.iloc[sid][cols].values.astype(float)
+        target = 1 - int(task.predict_row(factual))
+        task.black_box.reset()
+        t0 = time.perf_counter()
+        try:
+            exp = explainer.explain(to_codes(factual.reshape(1, -1)), Y_t=np.array([target]), C=None)
+            cf = task.round_ints(from_codes(exp.data["cf"]["X"]).reshape(-1))
+            found = task.predict_row(cf) != task.predict_row(factual)
+            results.append((found, cf if found else None, time.perf_counter() - t0, task.black_box.rows))
+        except Exception:
+            results.append((False, None, time.perf_counter() - t0, task.black_box.rows))
+    rows = _rows(task, "cfrl", results)
+    for r in rows:
+        r.update(train_time=train_time, train_queries=train_queries, seed=seed, train_steps=train_steps)
+    return rows

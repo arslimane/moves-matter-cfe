@@ -106,6 +106,7 @@ DRIVERS = {"our": lambda task, seed=0: run_our(task),
            "dice_genetic": lambda task, seed=0: __import__("methods_extra").run_dice(task, method="genetic"),
            "nice": lambda task, seed=0: __import__("methods_extra").run_nice(task),
            "ocean": lambda task, seed=0: run_exact_method(task, "ocean"),
+           "cfrl": lambda task, seed=0: __import__("methods_extra").run_cfrl(task, seed=seed),
            "ppo": _rl("ppo", RL_TIMESTEPS), "a2c": _rl("a2c", RL_TIMESTEPS),
            "dqn": _rl("dqn", RL_TIMESTEPS), "ddqn": _rl("ddqn", RL_TIMESTEPS),
            "grpo": run_grpo,
@@ -138,6 +139,7 @@ for _src in ("uniform", "quantile", "all", "increment", "hybrid"):
 # methods with a training seed; every other method runs once with seed 0
 SEEDED = {"ppo", "a2c", "dqn", "ddqn", "grpo",
           "rgcfrl_ppo", "rgcfrl_a2c", "rgcfrl_dqn", "rgcfrl_ddqn", "rgcfrl_grpo"}
+SEEDED |= {"cfrl"}
 SEEDED |= {f"grid_{s}_rand" for s in ("uniform", "quantile", "all", "increment", "hybrid")}
 KEY = ["dataset", "model", "method", "seed", "sample"]
 
