@@ -122,27 +122,36 @@ class RGCF:
     def _flip_value(self, factual, idx, target, steps=14):
         """Closest value of feature `idx` (to the factual) that flips to `target`.
 
-        Walk observed values nearest-first (local action space) until the first flip,
-        then binary-search the continuous gap between the factual and that value.
-        Returns the value, or None if no observed value flips.
+        Walk observed values nearest-first, keeping the first flip on EACH side of the factual
+        (a nearer boundary can sit behind a farther representative), bisect each gap between the
+        factual and its flip, and return the closer result; None if no observed value flips.
         """
-        hi = None
+        x = float(factual[idx])
+        first = {}  # side (+1 / -1) -> first flipping observed value on that side
         for v in self._close_values(factual, idx):
+            side = 1 if v > x else -1
+            if side in first:
+                continue
             trial = factual.copy(); trial[idx] = v
             if self.task.predict_row(self.task.round_ints(trial)) == target:
-                hi = float(v)
-                break
-        if hi is None or self.nominal[idx]:
-            return hi
-        lo = float(factual[idx])  # factual side (does not flip)
-        for _ in range(steps):
-            mid = (lo + hi) / 2.0
-            trial = factual.copy(); trial[idx] = mid
-            if self.task.predict_row(self.task.round_ints(trial)) == target:
-                hi = mid
-            else:
-                lo = mid
-        return hi
+                first[side] = float(v)
+                if len(first) == 2:
+                    break
+        if not first or self.nominal[idx]:  # nominal codes carry no order: no bisection
+            return min(first.values(), key=lambda v: abs(v - x)) if first else None
+        best = None
+        for hi in first.values():
+            lo = x  # factual side (does not flip)
+            for _ in range(steps):
+                mid = (lo + hi) / 2.0
+                trial = factual.copy(); trial[idx] = mid
+                if self.task.predict_row(self.task.round_ints(trial)) == target:
+                    hi = mid
+                else:
+                    lo = mid
+            if best is None or abs(hi - x) < abs(best - x):
+                best = hi
+        return best
 
     def _best_single_feature(self, factual, target):
         """Among all single-feature flips, the one with minimum MACE distance."""

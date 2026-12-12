@@ -72,3 +72,20 @@ def test_refine_never_bisects_nominal_codes(german_tree, monkeypatch):
     out = r._refine(x, cf, 1)
     assert out[j] == cf[j]                                # nominal edit kept whole
     assert abs(out[num[0]] - x[num[0]]) < abs(cf[num[0]] - x[num[0]])  # numeric edit shrunk
+
+
+def test_flip_value_checks_both_sides(diabetes_tree, monkeypatch):
+    """Proposition: nearest-first scan + bisection returns the nearest single-feature flip, even when
+    the nearer boundary's representative value lies farther away than the other side's."""
+    import numpy as np
+    from our_method import RGCF
+    t = diabetes_tree
+    r = RGCF(t)
+    j = 0
+    r.values[j] = np.array([-1.0, -0.5, 0.0, 0.3, 1.0])
+    r.direction[j], r.nominal[j] = "any", False
+    x = np.zeros(len(t.input_cols))
+    monkeypatch.setattr(t, "round_ints", lambda z: np.asarray(z, dtype=float))
+    monkeypatch.setattr(t, "predict_row", lambda z: int(z[0] <= -0.1 or z[0] >= 0.25))
+    v = r._flip_value(x, j, 1)
+    assert abs(v - (-0.1)) < 1e-3
