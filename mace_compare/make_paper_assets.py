@@ -28,10 +28,10 @@ FAMILY = {"mace": "Exact", "ocean": "Exact", "our": "RGCF-Search", "nice": "Heur
           "dice_genetic": "Heuristic", "certifai": "Heuristic", "cfrl": "Learned (CFRL)"}
 FAMILY.update({p: "Generic-action RL" for p in POLICIES})
 FAMILY.update({f"rgcfrl_{p}_r": "RGCF-RL+R" for p in POLICIES})
-# dataviz reference palette, categorical slots 1-5 in fixed order (validated: CVD dE >= 11.8 light mode);
+# dataviz reference palette, categorical slots 1-6 in fixed order (validated light mode; slot 7 for OCEAN in scaling);
 # contrast < 3:1 for slots 2-5, so every figure also carries markers + legend + a backing table
 FAMILY_COLOR = {"RGCF-Search": "#257de0", "RGCF-RL+R": "#f47230", "Exact": "#00b894",
-                "Heuristic": "#f2a600", "Generic-action RL": "#ee7fac", "Learned (CFRL)": "#ee7fac"}
+                "Heuristic": "#f2a600", "Generic-action RL": "#ee7fac", "Learned (CFRL)": "#008a17"}
 MARKERS = "osD^vP*X<>"
 NUMBERS = {}
 
@@ -267,27 +267,41 @@ def _plt():
 
 
 def pareto_fig(df, path):
+    """Queries vs distance as two aligned dot plots (methods sorted by distance); a star marks the
+    methods on the queries-distance Pareto frontier. Avoids label collisions of a dense scatter."""
     plt = _plt()
     d = scope(df, TREES, MAIN)
-    fig, ax = plt.subplots(figsize=(3.4, 2.5))
-    seen = {}
+    rows = []
     for m in [m for m in MAIN if m in set(d["method"])]:
         dm = d[d["method"] == m]
         q, dist = per_seed(dm, "queries", False)[0], per_seed(dm, "distance")[0]
-        if not (math.isfinite(q) and math.isfinite(dist)) or q <= 0:
-            continue
-        fam = FAMILY[m]
-        i = seen.setdefault(fam, []).__len__()
-        seen[fam].append(m)
-        ax.scatter(q, dist, s=36, color=FAMILY_COLOR[fam], marker=MARKERS[i % len(MARKERS)],
-                   edgecolor="white", linewidth=1, zorder=3, label=fam if i == 0 else None)
-        ax.annotate(name(m), (q, dist), xytext=(4, 3), textcoords="offset points", fontsize=6, color="#333333")
-    ax.set_xscale("log")
-    ax.set_xlabel("Model queries per explanation (log)")
-    ax.set_ylabel("Distance (lower is better)")
-    if seen:
-        ax.legend(fontsize=6, frameon=False, loc="best")
-    fig.tight_layout()
+        if math.isfinite(dist):
+            rows.append((m, dist, q))
+    rows.sort(key=lambda r: -r[1])  # best (lowest distance) at the top
+    front = {m for m, dist, q in rows if math.isfinite(q) and not any(
+        d2 <= dist and q2 <= q and (d2 < dist or q2 < q) for _, d2, q2 in rows if math.isfinite(q2))}
+    fig, (a1, a2) = plt.subplots(1, 2, sharey=True, figsize=(3.4, 0.17 * max(len(rows), 4) + 0.6),
+                                 gridspec_kw=dict(wspace=0.08))
+    ys = np.arange(len(rows))
+    for y, (m, dist, q) in zip(ys, rows):
+        c = FAMILY_COLOR[FAMILY[m]]
+        a1.plot([0, dist], [y, y], color="#e5e5e5", lw=0.8, zorder=1)
+        a1.scatter(dist, y, s=22, color=c, edgecolor="white", linewidth=0.8, zorder=3)
+        if math.isfinite(q) and q > 0:
+            a2.scatter(q, y, s=22, color=c, edgecolor="white", linewidth=0.8, zorder=3)
+    a1.set_yticks(ys)
+    a1.set_yticklabels([name(m) + (" \u2605" if m in front else "") for m, _, _ in rows], fontsize=6)
+    a1.set_xlabel("Distance \u2193", fontsize=6.5)
+    a2.set_xscale("log")
+    a2.set_xlabel("Queries \u2193 (log)", fontsize=6.5)
+    for a in (a1, a2):
+        a.grid(axis="y", visible=False)
+        a.tick_params(axis="x", labelsize=6)
+    a1.set_xlim(left=0)
+    handles = [plt.Line2D([], [], marker="o", ms=4, ls="", color=FAMILY_COLOR[f], label=f)
+               for f in dict.fromkeys(FAMILY[m] for m, _, _ in rows)]
+    fig.legend(handles=handles, loc="lower center", ncol=3, fontsize=5.5, frameon=False, bbox_to_anchor=(0.55, 0.0))
+    fig.subplots_adjust(left=0.3, right=0.98, top=0.98, bottom=0.05 + 0.5 / fig.get_figheight())
     fig.savefig(path)
     plt.close(fig)
 
@@ -301,7 +315,7 @@ def scaling_fig(df, path):
         d["depth"] = d["model"].str.split(":").str[2]
         methods = [m for m in ("mace", "ocean", "our", "rgcfrl_ppo_r") if m in set(d["method"])]
         colors = {m: FAMILY_COLOR[FAMILY[m]] for m in methods}
-        colors["ocean"] = "#008a17"  # second exact method: palette slot 6 (green) to tell it from MACE
+        colors["ocean"] = "#6a4ce2"  # second exact method: palette slot 7 (violet) to tell it from MACE
         styles = {"4": ":", "8": "--", "none": "-"}
         for m in methods:
             for depth, ls in styles.items():
@@ -328,7 +342,7 @@ def cd_fig(df, metric, path):
     plt = _plt()
     methods = [m for m in ["mace", "our", "rgcfrl_ppo_r", "rgcfrl_dqn_r", "nice", "dice", "ppo"] if m in set(df["method"])]
     d = scope(df, TREES, methods)
-    fig, ax = plt.subplots(figsize=(3.4, 1.5))
+    fig, ax = plt.subplots(figsize=(3.4, 1.6))
     ax.axis("off")
     try:
         ranks, cd, p = stats.friedman_nemenyi(d, methods, metric)
@@ -397,7 +411,7 @@ def main():
     with open(os.path.join(tdir, "numbers.tex"), "w", encoding="utf-8") as f:
         for k, v in sorted(NUMBERS.items()):
             f.write(f"\\newcommand{{\\{k}}}{{{v}}}\n")
-    bad = [fn for fn in os.listdir(tdir) if "nan" in open(os.path.join(tdir, fn), encoding="utf-8").read().lower().replace("n/a", "")]
+    bad = [fn for fn in os.listdir(tdir) if re.search(r"\bnan\b", open(os.path.join(tdir, fn), encoding="utf-8").read(), re.I)]
     print(f"wrote {len(os.listdir(tdir))} tables, {len(os.listdir(fdir))} figures; NaN in: {bad or 'none'}")
 
 
