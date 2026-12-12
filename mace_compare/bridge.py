@@ -9,9 +9,12 @@ import torch
 
 # Make the MACE library importable (its modules + its bundled data loaders).
 MACE_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "mace")
-for p in (MACE_DIR, os.path.join(MACE_DIR, "_data_main")):
-    if p not in sys.path:
-        sys.path.insert(0, p)
+# Always move MACE's dirs to the front: CounterFactualExplanations_clean also has a
+# utils.py, and a spawned worker re-runs compare.py's path inserts before this one.
+for p in (os.path.join(MACE_DIR, "_data_main"), MACE_DIR):
+    while p in sys.path:
+        sys.path.remove(p)
+    sys.path.insert(0, p)
 
 import loadData          # noqa: E402
 import loadModel         # noqa: E402

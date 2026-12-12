@@ -45,38 +45,22 @@ def run_our(task):
     return evaluate(task, "our", rgcf.generate)
 
 
-def run_mace(task, epsilon=1e-3):
-    if not getattr(task, "mace_ok", True):  # e.g. xgboost or a scaled MLP pipeline
-        cols = task.input_cols
-        return [build_row(task, "mace", sid, task.factuals.iloc[sid][cols].values.astype(float),
-                          None, False, 0.0, queries=0, status="unsupported")
-                for sid in range(len(task.factuals))]
-    import generateSATExplanations
-    from pysmt.environment import reset_env, get_env
-    reset_env()  # avoid pysmt global symbol-cache collisions across tasks
-    get_env().enable_infix_notation = True  # MACE's formulas use infix operators
-    mace_ds = getattr(task, "mace_dataset", task.dataset_obj)
-    kcols = list(mace_ds.getInputAttributeNames("kurz"))   # x0..xn, aligned to input_cols
-    ocol = mace_ds.getOutputAttributeNames("kurz")[0]
-    is_int = [task.input_cols[i] in task.int_cols for i in range(len(kcols))]
+def run_exact_method(task, method):
+    """Exact white-box solver (MACE / OCEAN) in a timed worker; queries are n/a."""
+    cols = task.input_cols
+    facts = [task.factuals.iloc[sid][cols].values.astype(float) for sid in range(len(task.factuals))]
+    if method == "mace" and not getattr(task, "mace_ok", True):  # e.g. xgboost, scaled MLP pipeline
+        return [build_row(task, method, sid, f, None, False, 0.0, queries=np.nan, status="unsupported")
+                for sid, f in enumerate(facts)]
+    from exact_runner import run_exact
+    spec = {"dataset": task.dataset_name, "model": task.model_class, "n_factuals": len(task.factuals)}
+    res = run_exact(spec, method, list(range(len(facts))), getattr(task, "timeout", 200.0))
+    return [build_row(task, method, sid, facts[sid], cf, found, secs, queries=np.nan, status=status)
+            for sid, (cf, found, secs, status) in enumerate(res)]
 
-    def gen(factual):
-        fsample = {kcols[i]: (int(factual[i]) if is_int[i] else float(factual[i]))
-                   for i in range(len(kcols))}
-        fsample[ocol] = bool(task.predict_row(factual))  # predicted class
-        t0 = time.perf_counter()
-        try:
-            obj = generateSATExplanations.genExp(
-                os.devnull, task.sklearn_model, mace_ds, fsample,
-                task.norm_type, "mace", epsilon)
-            secs = time.perf_counter() - t0
-            cfe = obj["cfe_sample"]
-            cf = np.array([float(cfe[kcols[i]]) for i in range(len(kcols))])
-            return cf, bool(obj["cfe_found"]), secs
-        except Exception:
-            return None, False, time.perf_counter() - t0
 
-    return evaluate(task, "mace", gen)
+def run_mace(task):
+    return run_exact_method(task, "mace")
 
 
 def run_certifai(task, seed=0):
