@@ -74,43 +74,45 @@ def run_mace(task, epsilon=1e-3):
     return evaluate(task, "mace", gen)
 
 
-def run_certifai(task):
+def run_certifai(task, seed=0):
     from methods_extra import run_certifai as _c
     return _c(task)
 
 
-def run_dice(task):
+def run_dice(task, seed=0):
     from methods_extra import run_dice as _d
     return _d(task)
 
 
 def _rl(algo, timesteps):
-    def driver(task):
+    def driver(task, seed=0):
         from methods_rl import run_rl
-        return run_rl(task, algo=algo, total_timesteps=timesteps)
+        return run_rl(task, algo=algo, total_timesteps=timesteps, seed=seed)
     return driver
 
 
-def run_grpo(task):
+def run_grpo(task, seed=0):
     from methods_rl import run_grpo as _g
     return _g(task)
 
 
 def _rgcfrl(algo, timesteps):
     """RGCF action space + reward, optimized by a learned policy (our RL method)."""
-    def driver(task):
+    def driver(task, seed=0):
         from methods_rl import run_rgcfrl
-        return run_rgcfrl(task, algo=algo, total_timesteps=timesteps)
+        return run_rgcfrl(task, algo=algo, total_timesteps=timesteps, seed=seed)
     return driver
 
 
-def run_rgcfrl_grpo(task):
+def run_rgcfrl_grpo(task, seed=0):
     from methods_rl import run_rgcfrl_grpo as _g
     return _g(task)
 
 
 RL_TIMESTEPS = int(os.environ.get("RL_TIMESTEPS", "20000"))
-DRIVERS = {"our": run_our, "mace": run_mace, "certifai": run_certifai, "dice": run_dice,
+DRIVERS = {"our": lambda task, seed=0: run_our(task),
+           "mace": lambda task, seed=0: run_mace(task),
+           "certifai": run_certifai, "dice": run_dice,
            "ppo": _rl("ppo", RL_TIMESTEPS), "a2c": _rl("a2c", RL_TIMESTEPS),
            "dqn": _rl("dqn", RL_TIMESTEPS), "ddqn": _rl("ddqn", RL_TIMESTEPS),
            "grpo": run_grpo,
@@ -118,20 +120,58 @@ DRIVERS = {"our": run_our, "mace": run_mace, "certifai": run_certifai, "dice": r
            "rgcfrl_ppo": _rgcfrl("ppo", RL_TIMESTEPS), "rgcfrl_a2c": _rgcfrl("a2c", RL_TIMESTEPS),
            "rgcfrl_dqn": _rgcfrl("dqn", RL_TIMESTEPS), "rgcfrl_ddqn": _rgcfrl("ddqn", RL_TIMESTEPS),
            "rgcfrl_grpo": run_rgcfrl_grpo}
+# methods with a training seed; every other method runs once with seed 0
+SEEDED = {"ppo", "a2c", "dqn", "ddqn", "grpo",
+          "rgcfrl_ppo", "rgcfrl_a2c", "rgcfrl_dqn", "rgcfrl_ddqn", "rgcfrl_grpo"}
+KEY = ["dataset", "model", "method", "seed", "sample"]
 
 
-# --------------------------------------------------------------------------- #
-def main():
+def merge_rows(path, rows):
+    """Merge new per-sample rows into the CSV at `path`; same key -> newest wins."""
+    new = pd.DataFrame(rows)
+    if os.path.exists(path):
+        old = pd.read_csv(path, keep_default_na=False, na_values=[""])
+        if "seed" not in old.columns:
+            old["seed"] = 0
+        new = pd.concat([old, new], ignore_index=True).drop_duplicates(subset=KEY, keep="last")
+    new.to_csv(path, index=False)
+    return new
+
+
+def build_parser():
     ap = argparse.ArgumentParser()
     ap.add_argument("-d", "--datasets", nargs="+", default=["adult", "credit", "compass"])
     ap.add_argument("-m", "--models", nargs="+", default=["tree", "forest"])
     ap.add_argument("--methods", nargs="+", default=["our", "mace"])
     ap.add_argument("-n", "--n_factuals", type=int, default=25)
-    ap.add_argument("-o", "--out", default="_results")
-    args = ap.parse_args()
-    os.makedirs(args.out, exist_ok=True)
+    ap.add_argument("-o", "--out", default="_results_ijcai")
+    ap.add_argument("--seeds", nargs="+", type=int, default=[0], help="training seeds (RL methods only)")
+    ap.add_argument("--tag", default="", help="appended to method names as name@tag")
+    ap.add_argument("--timeout", type=float, default=200.0, help="per-instance timeout for exact methods (s)")
+    return ap
 
-    all_rows = []
+
+def summarize(per_sample):
+    nanmean = lambda s, nd: round(float(np.nanmean(s)), nd) if s.notna().any() else np.nan
+    agg = dict(n=("found", "size"),
+               coverage_pct=("found", lambda s: round(100 * s.mean(), 2)),
+               mean_distance=("distance", lambda s: nanmean(s, 4)),
+               mean_sparsity=("sparsity", lambda s: nanmean(s, 2)),
+               mean_time_s=("time", lambda s: round(float(np.mean(s)), 3)))
+    for col, name, nd in [("plausibility", "mean_plausibility", 4), ("queries", "mean_queries", 1)]:
+        if col in per_sample.columns:
+            agg[name] = (col, lambda s, nd=nd: nanmean(s, nd))
+    if "train_time" in per_sample.columns:
+        agg["train_time_s"] = ("train_time", lambda s: round(float(np.nanmean(s)), 3) if s.notna().any() else 0.0)
+    return per_sample.groupby(["dataset", "model", "method", "seed"]).agg(**agg).reset_index()
+
+
+# --------------------------------------------------------------------------- #
+def main():
+    args = build_parser().parse_args()
+    os.makedirs(args.out, exist_ok=True)
+    per_sample_path = os.path.join(args.out, "compare_per_sample.csv")
+
     for ds in args.datasets:
         for mc in args.models:
             print(f"\n=== {ds} / {mc} ===", flush=True)
@@ -143,51 +183,36 @@ def main():
             if len(task.factuals) == 0:
                 print(f"  [skip task] {ds}/{mc}: no negative-class instances under this model")
                 continue
+            task.timeout = args.timeout
             for method in args.methods:
                 if method not in DRIVERS:
                     print(f"  [skip] unknown method {method}")
                     continue
-                t0 = time.perf_counter()
-                task.black_box.reset()  # RL drivers read training queries from here
-                try:
-                    rows = DRIVERS[method](task)
-                except Exception as e:
-                    print(f"  [skip] {method} on {ds}/{mc}: {repr(e)[:80]}")
-                    continue
-                all_rows.extend(rows)
-                cov = np.mean([r["found"] for r in rows])
-                found_any = any(r["found"] for r in rows)
-                dist = np.nanmean([r["distance"] for r in rows]) if found_any else float("nan")
-                plaus = np.nanmean([r.get("plausibility", np.nan) for r in rows]) if found_any else float("nan")
-                train = max((r.get("train_time", 0.0) for r in rows), default=0.0)
-                print(f"  {method:8s} coverage={cov*100:5.1f}%  mean_dist={dist:.4f}  "
-                      f"plausibility={plaus:.4f}  train={train:.1f}s  "
-                      f"total={time.perf_counter()-t0:.1f}s", flush=True)
+                for seed in (args.seeds if method in SEEDED else [0]):
+                    t0 = time.perf_counter()
+                    task.black_box.reset()  # RL drivers read training queries from here
+                    try:
+                        rows = DRIVERS[method](task, seed=seed)
+                    except Exception as e:
+                        print(f"  [skip] {method} seed={seed} on {ds}/{mc}: {repr(e)[:80]}")
+                        continue
+                    for r in rows:
+                        r["seed"] = seed
+                        if args.tag:
+                            r["method"] = f"{r['method']}@{args.tag}"
+                    merge_rows(per_sample_path, rows)  # checkpoint after every method/seed
+                    cov = np.mean([r["found"] for r in rows])
+                    found_any = any(r["found"] for r in rows)
+                    dist = np.nanmean([r["distance"] for r in rows]) if found_any else float("nan")
+                    q = np.mean([r.get("queries", np.nan) for r in rows])
+                    train = max((r.get("train_time", 0.0) for r in rows), default=0.0)
+                    print(f"  {method:12s} seed={seed} coverage={cov*100:5.1f}%  mean_dist={dist:.4f}  "
+                          f"queries={q:.0f}  train={train:.1f}s  total={time.perf_counter()-t0:.1f}s",
+                          flush=True)
 
-    per_sample_path = os.path.join(args.out, "compare_per_sample.csv")
-    new = pd.DataFrame(all_rows)
-    if os.path.exists(per_sample_path):
-        old = pd.read_csv(per_sample_path)
-        per_sample = (pd.concat([old, new], ignore_index=True)
-                      .drop_duplicates(subset=["dataset", "model", "method", "sample"], keep="last"))
-    else:
-        per_sample = new
-    per_sample.to_csv(per_sample_path, index=False)
-
-    nanmean = lambda s, nd: round(float(np.nanmean(s)), nd) if s.notna().any() else np.nan
-    agg = dict(n=("found", "size"),
-               coverage_pct=("found", lambda s: round(100 * s.mean(), 2)),
-               mean_distance=("distance", lambda s: nanmean(s, 4)),
-               mean_sparsity=("sparsity", lambda s: nanmean(s, 2)),
-               mean_time_s=("time", lambda s: round(float(np.mean(s)), 3)))
-    if "plausibility" in per_sample.columns:
-        agg["mean_plausibility"] = ("plausibility", lambda s: nanmean(s, 4))
-    if "train_time" in per_sample.columns:
-        # one-time policy-training cost (constant per task; 0 for search methods)
-        agg["train_time_s"] = ("train_time", lambda s: round(float(np.nanmean(s)), 3) if s.notna().any() else 0.0)
-    summary = (per_sample.groupby(["dataset", "model", "method"]).agg(**agg).reset_index())
+    per_sample = pd.read_csv(per_sample_path, keep_default_na=False, na_values=[""])
+    summary = summarize(per_sample)
     summary.to_csv(os.path.join(args.out, "compare_summary.csv"), index=False)
-    print("\n" + summary.to_string(index=False))
     print(f"\nSaved -> {os.path.join(args.out, 'compare_summary.csv')}")
 
 
