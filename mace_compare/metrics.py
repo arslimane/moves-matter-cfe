@@ -7,6 +7,7 @@ import numpy as np
 
 from plaus_metrics import cf_quality
 
+CHANGE_TOL = 1e-9  # fraction of a feature's range; below it a change is float noise
 QUALITY_KEYS = ("lof_outlier", "iforest_score", "gower_knn", "dist_nominal", "act_violations")
 
 
@@ -27,12 +28,14 @@ def build_row(task, method, sid, factual, cf, found, gen_time, train_time=0.0,
     """One per-sample result row."""
     quality = dict.fromkeys(QUALITY_KEYS, np.nan)
     if found and cf is not None:
-        quality = cf_quality(task, factual, cf)
-        dist = task.mace_distance(factual, cf)
-        nchg = int(np.sum(np.asarray(factual) != np.asarray(cf)))
-        plaus = plausibility(task, cf)
-        delta = np.abs(np.asarray(cf, dtype=float) - np.asarray(factual, dtype=float)) / task._range
-        edit = json.dumps({c: round(float(v), 4) for c, v in zip(task.input_cols, delta) if v > 0})
+        f = np.asarray(factual, dtype=float)
+        delta = np.abs(np.asarray(cf, dtype=float) - f) / task._range
+        x = np.where(delta > CHANGE_TOL, np.asarray(cf, dtype=float), f)  # metrics ignore float noise
+        quality = cf_quality(task, f, x)
+        dist = task.mace_distance(f, x)
+        nchg = int(np.sum(delta > CHANGE_TOL))
+        plaus = plausibility(task, x)
+        edit = json.dumps({c: round(float(v), 4) for c, v in zip(task.input_cols, delta) if v > CHANGE_TOL})
     else:
         dist = nchg = plaus = np.nan
         edit = ""

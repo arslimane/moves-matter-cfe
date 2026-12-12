@@ -49,3 +49,28 @@ def test_row_records_edit_magnitudes(diabetes_tree):
     assert list(edit) == [t.input_cols[1]]
     assert abs(edit[t.input_cols[1]] - 10 / t._range[1]) < 1e-3
     assert build_row(t, "m", 0, x, None, False, 0.1)["edit"] == ""
+
+
+def test_float_noise_is_not_a_changed_feature(diabetes_tree):
+    """Solvers that round-trip through floats (OCEAN) return 1e-13 noise on untouched features."""
+    import json
+    from metrics import build_row
+    t = diabetes_tree
+    x = t.factuals.iloc[0][t.input_cols].values.astype(float)
+    cf = x.copy()
+    cf[1] += 10
+    cf[2] += 1e-12 * t._range[2]
+    row = build_row(t, "m", 0, x, cf, True, 0.1)
+    assert row["sparsity"] == 1
+    assert list(json.loads(row["edit"])) == [t.input_cols[1]]
+
+
+def test_float_noise_is_not_an_actionability_violation(diabetes_tree):
+    from metrics import build_row
+    from plaus_metrics import declared_directions
+    t = diabetes_tree
+    j = declared_directions(t).index("inc")
+    x = t.factuals.iloc[0][t.input_cols].values.astype(float)
+    cf = x.copy()
+    cf[j] -= 1e-12 * t._range[j]  # noise below the factual on an increase-only feature
+    assert build_row(t, "m", 0, x, cf, True, 0.1)["act_violations"] == 0
