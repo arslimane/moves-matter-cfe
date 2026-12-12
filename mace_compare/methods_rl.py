@@ -105,6 +105,24 @@ def run_rl(task, algo="ppo", total_timesteps=20000, max_steps=150, tries=10, see
     return rows
 
 
+def _raw_and_refined(task, rgcf, name, sid, factual, original, target, best_cf, secs,
+                     train_time, train_queries, found_rollout):
+    """Rows for the raw policy output and for it after RGCF refinement (+R), from one
+    training run. The +R row's time and queries include the raw generation."""
+    q_raw = task.black_box.rows
+    raw = build_row(task, name, sid, factual, best_cf, best_cf is not None, secs, train_time,
+                    queries=q_raw, train_queries=train_queries)
+    cf_r, t0 = best_cf, time.perf_counter()
+    if best_cf is not None:
+        cf_r = rgcf.refine_cf(original, best_cf, target)
+    ref = build_row(task, f"{name}_r", sid, factual, cf_r, cf_r is not None,
+                    secs + time.perf_counter() - t0, train_time,
+                    queries=task.black_box.rows, train_queries=train_queries)
+    raw["found_rollout"] = ref["found_rollout"] = found_rollout
+    ref["refine_moved"] = int(best_cf is not None and not np.array_equal(cf_r, best_cf))
+    return [raw, ref]
+
+
 def _find_row(inner, factual):
     """Index of the env-csv row equal to the factual feature vector (fallback 0)."""
     data = inner.tab_dataset.iloc[:, :-1].values.astype(float)
@@ -220,14 +238,15 @@ def run_rgcfrl(task, algo="ppo", total_timesteps=20000, max_steps=150, tries=10,
                     stag += 1
                 if stag >= patience:                      # this episode has stalled
                     break
+        found_rollout = int(best_cf is not None)
         if best_cf is None and best_state is not None:    # refinement fallback
             cf = _refine(inner, task, model, best_state, inner.target)
             if cf is not None:
                 best_cf, best_d = cf, task.mace_distance(inner.original_features, cf)
         secs = time.perf_counter() - t1
-        rows.append(build_row(task, f"rgcfrl_{algo}", sid, factual, best_cf,
-                              best_cf is not None, secs, train_time,
-                              train_queries=train_queries))
+        rows.extend(_raw_and_refined(task, inner.rgcf, f"rgcfrl_{algo}", sid, factual,
+                                     inner.original_features, inner.target, best_cf, secs,
+                                     train_time, train_queries, found_rollout))
     return rows
 
 
@@ -311,14 +330,15 @@ def run_rgcfrl_grpo(task, total_iterations=6, steps_per_iteration=6, max_steps=1
                     stag += 1
                 if stag >= patience:
                     break
+        found_rollout = int(best_cf is not None)
         if best_cf is None and best_state is not None:
             cf = _grpo_refine(env, policy, best_state, env.target, task)
             if cf is not None:
                 best_cf, best_d = cf, task.mace_distance(env.original_features, cf)
         secs = time.perf_counter() - t1
-        rows.append(build_row(task, "rgcfrl_grpo", sid, factual, best_cf,
-                              best_cf is not None, secs, train_time,
-                              train_queries=train_queries))
+        rows.extend(_raw_and_refined(task, env.rgcf, "rgcfrl_grpo", sid, factual,
+                                     env.original_features, env.target, best_cf, secs,
+                                     train_time, train_queries, found_rollout))
     return rows
 
 

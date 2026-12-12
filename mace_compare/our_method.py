@@ -185,6 +185,11 @@ class RGCF:
         elapsed = time.perf_counter() - t0
         return (cur if found else None), found, elapsed
 
+    def refine_cf(self, factual, cf, target):
+        """Sparsify then shrink each edit toward the factual; keep `cf` if the result is not valid."""
+        out = self._refine(factual, self._sparsify(factual, cf, target), target)
+        return out if self.task.predict_row(out) == target else cf
+
     def _refine(self, factual, cf, target, steps=12):
         """Shrink each changed feature back toward the factual while the flip holds."""
         cf = cf.copy()
