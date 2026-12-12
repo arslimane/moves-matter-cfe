@@ -2,7 +2,7 @@
 
 Runs under the Python 3.12 env (.venv-ocean) because oceanpy needs it. Protocol:
   {"init": {"model": <joblib path>, "train_csv": <path>, "parent_pid": int}} -> "ready"
-  {"x": [...], "y": int, "max_time": int} -> {"cf": [...] | null}
+  {"x": [...], "y": int, "max_time": int} -> {"cf": [...] | null, "status": CP-SAT status name}
 Every feature is declared continuous, so OCEAN scales each by its range and its L1
 objective is (m x) MACE's normalized one-norm. The model's split thresholds are mapped
 into that scaled space exactly; counterfactuals are mapped back to raw units."""
@@ -73,7 +73,7 @@ def main():
         x = slope * np.asarray(msg["x"], float) + icpt
         e = explainer.explain(x, y=int(msg["y"]), norm=1, max_time=int(msg["max_time"]))
         cf = None if e is None else ((np.asarray(e.to_numpy(), float).reshape(-1) - icpt) / slope).tolist()
-        print(json.dumps({"cf": cf}), flush=True)
+        print(json.dumps({"cf": cf, "status": explainer.get_solving_status()}), flush=True)
 
 
 if __name__ == "__main__":

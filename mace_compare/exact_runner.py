@@ -25,7 +25,10 @@ def _worker(task_spec, method, in_q, out_q):
     if task_spec is not None:
         from compare import make_task
         task = make_task(task_spec["dataset"], task_spec["model"], task_spec["n_factuals"])
+        task.timeout = task_spec.get("timeout", 200.0)
     solver = _resolve(method)
+    if getattr(solver, "prepare", None):  # one-time setup (e.g. a solver server) before any clock runs
+        solver.prepare(task)
     out_q.put("ready")
     while True:
         sid = in_q.get()
@@ -33,8 +36,10 @@ def _worker(task_spec, method, in_q, out_q):
             return
         t0 = time.perf_counter()
         try:
-            cf, found = solver(task, sid)
-            out_q.put((sid, cf, bool(found), time.perf_counter() - t0, "ok" if found else "fail"))
+            res = solver(task, sid)  # (cf, found) or (cf, found, status)
+            cf, found = res[0], bool(res[1])
+            status = res[2] if len(res) > 2 else ("ok" if found else "fail")
+            out_q.put((sid, cf, found, time.perf_counter() - t0, status))
         except Exception:
             out_q.put((sid, None, False, time.perf_counter() - t0, "fail"))
 
@@ -68,14 +73,17 @@ class _Worker:
             self.kill()
 
 
-def run_exact(task_spec, method, factual_ids, timeout_s, max_consecutive_timeouts=3):
+def run_exact(task_spec, method, factual_ids, timeout_s, max_consecutive_timeouts=0):
     """-> list of (cf | None, found, secs, status) in factual_ids order;
-    status in {"ok", "fail", "timeout", "skipped"}."""
+    status in {"ok", "fail", "timeout", "skipped"}. With max_consecutive_timeouts > 0, ids after that
+    many timeouts in a row are skipped and recorded as timeouts (time = timeout_s); 0 = never skip."""
     results, worker, streak = [], None, 0
+    if task_spec is not None:
+        task_spec = dict(task_spec, timeout=timeout_s)
     try:
         for sid in factual_ids:
-            if streak >= max_consecutive_timeouts:
-                results.append((None, False, 0.0, "skipped"))
+            if max_consecutive_timeouts and streak >= max_consecutive_timeouts:
+                results.append((None, False, float(timeout_s), "skipped"))
                 continue
             if worker is None:
                 worker = _Worker(task_spec, method)
@@ -122,6 +130,16 @@ OCEAN_PY = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__
                         ".venv-ocean", "Scripts", "python.exe")
 
 
+def _ocean_train_csv(task, path):
+    """Training rows plus the task's lower/upper bounds: OCEAN scales each feature by the min/max of
+    this CSV, so its L1 equals MACE's normalized distance (task._range) and factuals stay in range."""
+    import pandas as pd
+    cols = task.input_cols
+    bounds = pd.DataFrame([[task.lower[c] for c in cols], [task.upper[c] for c in cols]], columns=cols)
+    pd.concat([task.train_frame[cols], bounds], ignore_index=True).to_csv(path, index=False)
+    return path
+
+
 def _ocean_server(task):
     import json
     import subprocess
@@ -134,7 +152,7 @@ def _ocean_server(task):
     tmp = tempfile.mkdtemp(prefix="ocean_")
     model_path, csv_path = os.path.join(tmp, "model.joblib"), os.path.join(tmp, "train.csv")
     joblib.dump(task.sklearn_model, model_path)
-    task.train_frame[task.input_cols].to_csv(csv_path, index=False)
+    _ocean_train_csv(task, csv_path)
     server = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ocean_server.py")
     proc = subprocess.Popen([OCEAN_PY, server], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                             stderr=subprocess.DEVNULL, text=True)
@@ -157,8 +175,13 @@ def ocean_solver(task, sid):
     max_time = max(int(getattr(task, "timeout", 200.0)) - 10, 5)
     proc.stdin.write(json.dumps({"x": factual.tolist(), "y": target, "max_time": max_time}) + "\n")
     proc.stdin.flush()
-    cf = json.loads(proc.stdout.readline())["cf"]
-    if cf is None:
+    out = json.loads(proc.stdout.readline())
+    if out.get("status") == "FEASIBLE":  # time limit hit before optimality was proven: not exact
+        return None, False, "timeout"
+    if out["cf"] is None:
         return None, False
-    cf = task.round_ints(np.asarray(cf, float))
+    cf = task.round_ints(np.asarray(out["cf"], float))
     return cf, task.predict_row(cf) == target
+
+
+ocean_solver.prepare = _ocean_server  # server start + CP model build happen before the first clock

@@ -55,7 +55,8 @@ def run_exact_method(task, method):
                 for sid, f in enumerate(facts)]
     from exact_runner import run_exact
     spec = {"dataset": task.dataset_name, "model": task.model_class, "n_factuals": len(task.factuals)}
-    res = run_exact(spec, method, list(range(len(facts))), getattr(task, "timeout", 200.0))
+    res = run_exact(spec, method, list(range(len(facts))), getattr(task, "timeout", 200.0),
+                    max_consecutive_timeouts=getattr(task, "skip_after", 0))
     return [build_row(task, method, sid, facts[sid], cf, found, secs, queries=np.nan, status=status)
             for sid, (cf, found, secs, status) in enumerate(res)]
 
@@ -166,6 +167,8 @@ def build_parser():
     ap.add_argument("--seeds", nargs="+", type=int, default=[0], help="training seeds (RL methods only)")
     ap.add_argument("--tag", default="", help="appended to method names as name@tag")
     ap.add_argument("--timeout", type=float, default=200.0, help="per-instance timeout for exact methods (s)")
+    ap.add_argument("--skip-after", type=int, default=0,
+                    help="exact methods: after this many timeouts in a row, record the rest as timeouts (0 = off)")
     ap.add_argument("--source", default="quantile", help="RGCF-RL value source (ablation grid)")
     ap.add_argument("--ngrid", type=int, default=9, help="quantile grid size for RGCF / grid methods")
     return ap
@@ -203,7 +206,7 @@ def main():
             if len(task.factuals) == 0:
                 print(f"  [skip task] {ds}/{mc}: no negative-class instances under this model")
                 continue
-            task.timeout = args.timeout
+            task.timeout, task.skip_after = args.timeout, args.skip_after
             task.value_source, task.n_grid = args.source, args.ngrid
             for method in args.methods:
                 if method not in DRIVERS:

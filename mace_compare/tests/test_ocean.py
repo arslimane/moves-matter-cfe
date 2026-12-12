@@ -21,3 +21,46 @@ def test_ocean_on_forest_runs():
     from exact_runner import run_exact
     res = run_exact({"dataset": "diabetes", "model": "forest", "n_factuals": 2}, "ocean", [0, 1], timeout_s=120)
     assert [r[3] for r in res] == ["ok", "ok"]
+
+
+def test_ocean_feasible_is_a_timeout(compass_tree):
+    """CP-SAT FEASIBLE = time limit hit without proving optimality: not an exact answer."""
+    import io
+    import json
+    import exact_runner
+
+    class _Proc:
+        stdin = io.StringIO()
+        stdout = io.StringIO(json.dumps({"cf": [0.0] * len(compass_tree.input_cols), "status": "FEASIBLE"}) + "\n")
+    exact_runner._OCEAN["proc"] = _Proc()
+    try:
+        assert exact_runner.ocean_solver(compass_tree, 0) == (None, False, "timeout")
+    finally:
+        exact_runner._OCEAN.pop("proc", None)
+
+
+def test_ocean_matches_mace_where_train_and_task_ranges_differ():
+    """credit: 4 features whose training min/max differ from the task's bounds."""
+    from compare import make_task
+    from exact_runner import run_exact
+    spec = {"dataset": "credit", "model": "tree", "n_factuals": 3}
+    task = make_task("credit", "tree", 3)
+    oc = run_exact(spec, "ocean", [0, 1, 2], timeout_s=150)
+    ma = run_exact(spec, "mace", [0, 1, 2], timeout_s=150)
+    for sid, (o, m) in enumerate(zip(oc, ma)):
+        if o[3] != "ok" or m[3] != "ok":
+            continue
+        f = task.factuals.iloc[sid][task.input_cols].values.astype(float)
+        d_o, d_m = task.mace_distance(f, o[0]), task.mace_distance(f, m[0])
+        assert d_o <= d_m * 1.05 + 2e-3, (sid, d_o, d_m)
+
+
+def test_ocean_input_spans_the_task_bounds(tmp_path):
+    """OCEAN scales by the min/max of the CSV it gets; those must be MACE's bounds, not the training range."""
+    import pandas as pd
+    from compare import make_task
+    from exact_runner import _ocean_train_csv
+    task = make_task("credit", "tree", 1)
+    df = pd.read_csv(_ocean_train_csv(task, str(tmp_path / "t.csv")))
+    for c in task.input_cols:
+        assert df[c].min() == task.lower[c] and df[c].max() == task.upper[c], c
