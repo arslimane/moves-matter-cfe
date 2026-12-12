@@ -70,3 +70,12 @@ def test_env_relative_actions(german_tree):
     before = env.modified_features.copy()
     env.step(a)
     assert np.isclose(env.modified_features[j], german_tree.round_ints(np.where(np.arange(len(before)) == j, v, before))[j])
+
+
+def test_rgcf_weights_env(diabetes_tree, monkeypatch):
+    from our_method import RGCF
+    monkeypatch.setenv("RGCF_WEIGHTS", "1.0,0.6,0.1,0.4")
+    r = RGCF(diabetes_tree)
+    assert (r.w_valid, r.w_prox, r.w_spars, r.w_plaus) == (1.0, 0.6, 0.1, 0.4)
+    monkeypatch.delenv("RGCF_WEIGHTS")
+    assert RGCF(diabetes_tree).w_prox == 0.30
