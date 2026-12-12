@@ -122,3 +122,7 @@ CounterFactualExplanations_clean/CERTIFAI/utils.py
 /run_timing.py
 /train_fastkan_classifiers.py
 /utils.py
+
+# IJCAI-27 paper sources (kept local, like Paper_AAAI)
+/Paper_IJCAI/
+.superpowers/

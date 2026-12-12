@@ -1,0 +1,9 @@
+# Extra dependencies for the IJCAI-27 sweep (Python 3.10 main env).
+pytest<9
+ortools==9.7.2996
+NICEx
+matplotlib
+alibi[torch]==0.9.6
+# OCEAN (pip name: oceanpy) needs Python >= 3.12 and does not install on 3.10.
+# It runs in a separate env created with: uv venv .venv-ocean --python 3.12
+# (see mace_compare/exact_runner.py, Task 11). Free backend: CP (OR-Tools CP-SAT) or MaxSAT (PySAT).
