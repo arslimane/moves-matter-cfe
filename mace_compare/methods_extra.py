@@ -197,7 +197,7 @@ def run_cfrl(task, seed=0, train_steps=CFRL_TRAIN_STEPS, ae_epochs=CFRL_AE_EPOCH
         task.black_box.reset()
         t0 = time.perf_counter()
         try:
-            exp = explainer.explain(to_codes(factual.reshape(1, -1)), Y_t=np.array([target]), C=None)
+            exp = explainer.explain(to_codes(factual.reshape(1, -1)), Y_t=np.array([target]), C=[])  # trained with (empty) conditioning
             cf = task.round_ints(from_codes(exp.data["cf"]["X"]).reshape(-1))
             found = task.predict_row(cf) != task.predict_row(factual)
             results.append((found, cf if found else None, time.perf_counter() - t0, task.black_box.rows))
