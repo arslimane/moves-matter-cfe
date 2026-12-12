@@ -49,7 +49,8 @@ def run_exact_method(task, method):
     """Exact white-box solver (MACE / OCEAN) in a timed worker; queries are n/a."""
     cols = task.input_cols
     facts = [task.factuals.iloc[sid][cols].values.astype(float) for sid in range(len(task.factuals))]
-    if method == "mace" and not getattr(task, "mace_ok", True):  # e.g. xgboost, scaled MLP pipeline
+    tree_model = task.model_class in {"tree", "forest", "rf100"} or task.model_class.startswith("rf:")
+    if (method == "mace" and not getattr(task, "mace_ok", True)) or (method == "ocean" and not tree_model):
         return [build_row(task, method, sid, f, None, False, 0.0, queries=np.nan, status="unsupported")
                 for sid, f in enumerate(facts)]
     from exact_runner import run_exact
@@ -104,6 +105,7 @@ DRIVERS = {"our": lambda task, seed=0: run_our(task),
            "certifai": run_certifai, "dice": run_dice,
            "dice_genetic": lambda task, seed=0: __import__("methods_extra").run_dice(task, method="genetic"),
            "nice": lambda task, seed=0: __import__("methods_extra").run_nice(task),
+           "ocean": lambda task, seed=0: run_exact_method(task, "ocean"),
            "ppo": _rl("ppo", RL_TIMESTEPS), "a2c": _rl("a2c", RL_TIMESTEPS),
            "dqn": _rl("dqn", RL_TIMESTEPS), "ddqn": _rl("ddqn", RL_TIMESTEPS),
            "grpo": run_grpo,

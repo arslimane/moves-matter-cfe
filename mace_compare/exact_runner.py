@@ -3,6 +3,7 @@ per-instance timeout. A hung solver is killed and the worker restarted; after
 `max_consecutive_timeouts` timeouts in a row the remaining ids are skipped."""
 
 import importlib
+import os
 import multiprocessing as mp
 import queue
 import time
@@ -10,7 +11,7 @@ import time
 READY_TIMEOUT_S = 900  # building a task (data + model) inside the worker
 
 # name -> "module:function"; a solver is solver(task, sid) -> (cf_values | None, found)
-SOLVERS = {"mace": "exact_runner:mace_solver"}
+SOLVERS = {"mace": "exact_runner:mace_solver", "ocean": "exact_runner:ocean_solver"}
 
 
 def _resolve(method):
@@ -114,3 +115,50 @@ def mace_solver(task, sid, epsilon=1e-3):
     cfe = obj["cfe_sample"]
     cf = np.array([float(cfe[k]) for k in kcols])
     return cf, bool(obj["cfe_found"])
+
+
+_OCEAN = {}  # one OCEAN server per worker process
+OCEAN_PY = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                        ".venv-ocean", "Scripts", "python.exe")
+
+
+def _ocean_server(task):
+    import json
+    import subprocess
+    import tempfile
+    import joblib
+    if "proc" in _OCEAN:
+        return _OCEAN["proc"]
+    if not os.path.exists(OCEAN_PY):
+        raise RuntimeError(f"OCEAN env missing: {OCEAN_PY} (uv venv .venv-ocean --python 3.12)")
+    tmp = tempfile.mkdtemp(prefix="ocean_")
+    model_path, csv_path = os.path.join(tmp, "model.joblib"), os.path.join(tmp, "train.csv")
+    joblib.dump(task.sklearn_model, model_path)
+    task.train_frame[task.input_cols].to_csv(csv_path, index=False)
+    server = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ocean_server.py")
+    proc = subprocess.Popen([OCEAN_PY, server], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                            stderr=subprocess.DEVNULL, text=True)
+    proc.stdin.write(json.dumps({"init": {"model": model_path, "train_csv": csv_path,
+                                          "parent_pid": os.getpid()}}) + "\n")
+    proc.stdin.flush()
+    if proc.stdout.readline().strip() != "ready":
+        raise RuntimeError("OCEAN server failed to start")
+    _OCEAN["proc"] = proc
+    return proc
+
+
+def ocean_solver(task, sid):
+    """Exact OCEAN (CP-SAT backend, free) counterfactual for factual `sid` of `task`."""
+    import json
+    import numpy as np
+    proc = _ocean_server(task)
+    factual = task.factuals.iloc[sid][task.input_cols].values.astype(float)
+    target = 1 - task.predict_row(factual)
+    max_time = max(int(getattr(task, "timeout", 200.0)) - 10, 5)
+    proc.stdin.write(json.dumps({"x": factual.tolist(), "y": target, "max_time": max_time}) + "\n")
+    proc.stdin.flush()
+    cf = json.loads(proc.stdout.readline())["cf"]
+    if cf is None:
+        return None, False
+    cf = task.round_ints(np.asarray(cf, float))
+    return cf, task.predict_row(cf) == target

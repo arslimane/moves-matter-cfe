@@ -1,0 +1,80 @@
+"""OCEAN (exact CP counterfactuals for tree ensembles) behind a JSON-lines pipe.
+
+Runs under the Python 3.12 env (.venv-ocean) because oceanpy needs it. Protocol:
+  {"init": {"model": <joblib path>, "train_csv": <path>, "parent_pid": int}} -> "ready"
+  {"x": [...], "y": int, "max_time": int} -> {"cf": [...] | null}
+Every feature is declared continuous, so OCEAN scales each by its range and its L1
+objective is (m x) MACE's normalized one-norm. The model's split thresholds are mapped
+into that scaled space exactly; counterfactuals are mapped back to raw units."""
+
+import copy
+import ctypes
+import json
+import os
+import sys
+import threading
+
+import joblib
+import numpy as np
+import pandas as pd
+
+
+def _die_with_parent(pid):
+    """Exit when the parent process ends (a killed worker must not leave us running)."""
+    k32 = ctypes.windll.kernel32
+    h = k32.OpenProcess(0x00100000, False, pid)  # SYNCHRONIZE
+    if h:
+        k32.WaitForSingleObject(h, 0xFFFFFFFF)
+    os._exit(1)
+
+
+def _as_forest(model):
+    from sklearn.ensemble import RandomForestClassifier
+    from sklearn.tree import DecisionTreeClassifier
+    if isinstance(model, DecisionTreeClassifier):  # OCEAN explains ensembles: wrap one tree
+        rf = RandomForestClassifier(n_estimators=1)
+        rf.estimators_ = [model]
+        for a in ("classes_", "n_classes_", "n_outputs_", "n_features_in_"):
+            setattr(rf, a, getattr(model, a))
+        return rf
+    return model
+
+
+def _init(cfg):
+    from ocean import ConstraintProgrammingExplainer
+    from ocean.feature import parse_features
+    raw = pd.read_csv(cfg["train_csv"]).astype(float)
+    data, mapper = parse_features(raw, drop_constant=False, scale=True)
+    assert list(data.columns) == list(raw.columns), "OCEAN changed the feature layout"
+    lo, hi = raw.min().values, raw.max().values
+    plo, phi = data.astype(float).min().values, data.astype(float).max().values
+    span = np.where(hi > lo, hi - lo, 1.0)
+    slope = np.where(hi > lo, (phi - plo) / span, 1.0)
+    icpt = plo - slope * lo
+    model = copy.deepcopy(_as_forest(joblib.load(cfg["model"])))
+    for est in model.estimators_:
+        t = est.tree_
+        for node in range(t.node_count):
+            f = t.feature[node]
+            if f >= 0:
+                t.threshold[node] = slope[f] * t.threshold[node] + icpt[f]
+    return ConstraintProgrammingExplainer(model, mapper=mapper), slope, icpt
+
+
+def main():
+    explainer = slope = icpt = None
+    for line in sys.stdin:
+        msg = json.loads(line)
+        if "init" in msg:
+            threading.Thread(target=_die_with_parent, args=(msg["init"]["parent_pid"],), daemon=True).start()
+            explainer, slope, icpt = _init(msg["init"])
+            print("ready", flush=True)
+            continue
+        x = slope * np.asarray(msg["x"], float) + icpt
+        e = explainer.explain(x, y=int(msg["y"]), norm=1, max_time=int(msg["max_time"]))
+        cf = None if e is None else ((np.asarray(e.to_numpy(), float).reshape(-1) - icpt) / slope).tolist()
+        print(json.dumps({"cf": cf}), flush=True)
+
+
+if __name__ == "__main__":
+    main()
