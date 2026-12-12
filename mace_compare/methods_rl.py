@@ -71,6 +71,7 @@ def run_rl(task, algo="ppo", total_timesteps=20000, max_steps=150, tries=10, see
     model.learn(total_timesteps=total_timesteps)
     train_time = time.perf_counter() - t0
     train_queries = task.black_box.rows
+    train_steps = int(model.num_timesteps)
 
     # generation: deterministic rollouts, keep nearest valid flip per factual
     inner.use_random_sampling = False
@@ -102,6 +103,8 @@ def run_rl(task, algo="ppo", total_timesteps=20000, max_steps=150, tries=10, see
         rows.append(build_row(task, algo, sid, factual, best_cf,
                               best_cf is not None, secs, train_time,
                               train_queries=train_queries))
+    for r in rows:
+        r["train_steps"] = train_steps
     return rows
 
 
@@ -121,6 +124,38 @@ def _raw_and_refined(task, rgcf, name, sid, factual, original, target, best_cf, 
     raw["found_rollout"] = ref["found_rollout"] = found_rollout
     ref["refine_moved"] = int(best_cf is not None and not np.array_equal(cf_r, best_cf))
     return [raw, ref]
+
+
+GRPO_HIDDEN = (64, 64)  # same network as the SB3 policies' default MlpPolicy
+
+
+def _seed_everything(seed):
+    import random
+    import torch
+    random.seed(seed)
+    np.random.seed(seed)
+    torch.manual_seed(seed)
+
+
+def _count_steps(env):
+    """Count env.step calls in env.total_steps (the trainer calls env.step internally)."""
+    env.total_steps = 0
+    orig = env.step
+
+    def counted(action):
+        env.total_steps += 1
+        return orig(action)
+    env.step = counted
+
+
+def _train_grpo_until(trainer, env, budget, steps_per_iteration):
+    """GRPO updates until `budget` environment steps; reference refreshed every iteration."""
+    while env.total_steps < budget:
+        trainer.update_reference_policy()
+        for _ in range(steps_per_iteration):
+            trainer.train_step(num_episodes=5)
+            if env.total_steps >= budget:
+                break
 
 
 def _find_row(inner, factual):
@@ -203,6 +238,7 @@ def run_rgcfrl(task, algo="ppo", total_timesteps=20000, max_steps=150, tries=10,
         model.learn(total_timesteps=per_phase, reset_num_timesteps=(p == 0))
     train_time = time.perf_counter() - t0
     train_queries = task.black_box.rows
+    train_steps = int(model.num_timesteps)
 
     # ---- generation: budget-aware rollouts + refinement -----------------------
     inner.train_mode = False           # disable stagnation penalty at eval
@@ -247,6 +283,8 @@ def run_rgcfrl(task, algo="ppo", total_timesteps=20000, max_steps=150, tries=10,
         rows.extend(_raw_and_refined(task, inner.rgcf, f"rgcfrl_{algo}", sid, factual,
                                      inner.original_features, inner.target, best_cf, secs,
                                      train_time, train_queries, found_rollout))
+    for r in rows:
+        r["train_steps"] = train_steps
     return rows
 
 
@@ -273,26 +311,27 @@ def _grpo_refine(env, policy, best_state, target, task):
     return best_cf
 
 
-def run_rgcfrl_grpo(task, total_iterations=6, steps_per_iteration=6, max_steps=150,
+def run_rgcfrl_grpo(task, total_timesteps=20000, seed=0, steps_per_iteration=6, max_steps=150,
                     tries=10, phases=3, patience=8):
     """RGCF action space + reward via GRPO, with coverage-aware curriculum,
     stagnation penalty, and budget-aware generation + refinement."""
     import torch
     from GRPO_train import GRPOTrainer, GRPOPolicy
+    _seed_everything(seed)
     env = _make_rgcf_env(task, max_steps=max_steps, random_sampling=True)
-    policy = GRPOPolicy(env.observation_space.shape[0], env.action_space.n)
+    env.rng = np.random.default_rng(seed)
+    _count_steps(env)
+    policy = GRPOPolicy(env.observation_space.shape[0], env.action_space.n, hidden_dims=GRPO_HIDDEN)
     trainer = GRPOTrainer(env=env, policy=policy, group_size=4, kl_coef=0.01, mu_iterations=4)
 
     idx_sorted = np.argsort(env.difficulty)
     t0 = time.perf_counter()
     for p in range(phases):                                # curriculum: easy -> hard
         env.set_pool(idx_sorted[: int(round(len(idx_sorted) * (p + 1) / phases))])
-        for _ in range(max(total_iterations // phases, 1)):
-            trainer.update_reference_policy()
-            for _ in range(steps_per_iteration):
-                trainer.train_step(num_episodes=5)
+        _train_grpo_until(trainer, env, total_timesteps * (p + 1) // phases, steps_per_iteration)
     train_time = time.perf_counter() - t0
     train_queries = task.black_box.rows
+    train_steps = env.total_steps
 
     env.train_mode = False
     env.use_random_sampling = False
@@ -339,27 +378,29 @@ def run_rgcfrl_grpo(task, total_iterations=6, steps_per_iteration=6, max_steps=1
         rows.extend(_raw_and_refined(task, env.rgcf, "rgcfrl_grpo", sid, factual,
                                      env.original_features, env.target, best_cf, secs,
                                      train_time, train_queries, found_rollout))
+    for r in rows:
+        r["train_steps"] = train_steps
     return rows
 
 
-def run_grpo(task, total_iterations=6, steps_per_iteration=6, max_steps=150, tries=10):
+def run_grpo(task, total_timesteps=20000, seed=0, steps_per_iteration=6, max_steps=150, tries=10):
     """Our reward optimized by the project's GRPO trainer (custom PyTorch policy)."""
     import torch
     from GRPO_env import GRPOEnv
     from GRPO_train import GRPOTrainer, GRPOPolicy
     csv = task.write_env_csv(os.path.join(HERE, "_results", f"env_{task.dataset_name}_{task.model_class}.csv"))
+    _seed_everything(seed)
     env = GRPOEnv(dataset_path=csv, model=task.model, label_encoders={}, scaler=None,
                   constraints={}, use_random_sampling=True, max_steps=max_steps, verbose=0)
-    policy = GRPOPolicy(env.observation_space.shape[0], env.action_space.n)
+    _count_steps(env)
+    policy = GRPOPolicy(env.observation_space.shape[0], env.action_space.n, hidden_dims=GRPO_HIDDEN)
     trainer = GRPOTrainer(env=env, policy=policy, group_size=4, kl_coef=0.01, mu_iterations=4)
 
     t0 = time.perf_counter()
-    for _ in range(total_iterations):
-        trainer.update_reference_policy()
-        for _ in range(steps_per_iteration):
-            trainer.train_step(num_episodes=5)
+    _train_grpo_until(trainer, env, total_timesteps, steps_per_iteration)
     train_time = time.perf_counter() - t0
     train_queries = task.black_box.rows
+    train_steps = env.total_steps
 
     env.use_random_sampling = False
     policy.eval()
@@ -390,4 +431,6 @@ def run_grpo(task, total_iterations=6, steps_per_iteration=6, max_steps=150, tri
         rows.append(build_row(task, "grpo", sid, factual, best_cf,
                               best_cf is not None, secs, train_time,
                               train_queries=train_queries))
+    for r in rows:
+        r["train_steps"] = train_steps
     return rows

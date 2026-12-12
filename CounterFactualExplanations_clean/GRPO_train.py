@@ -1,3 +1,4 @@
+import copy
 import os
 import pickle
 import time
@@ -48,17 +49,13 @@ class Config:
 
 
 class GRPOPolicy(nn.Module):
-    def __init__(self, obs_dim, action_dim, hidden_dim=256):
+    def __init__(self, obs_dim, action_dim, hidden_dims=(256, 256, 256)):
         super(GRPOPolicy, self).__init__()
-        self.network = nn.Sequential(
-            nn.Linear(obs_dim, hidden_dim),
-            nn.ReLU(),
-            nn.Linear(hidden_dim, hidden_dim),
-            nn.ReLU(),
-            nn.Linear(hidden_dim, hidden_dim),
-            nn.ReLU(),
-            nn.Linear(hidden_dim, action_dim),
-        )
+        layers, d = [], obs_dim
+        for h in hidden_dims:
+            layers += [nn.Linear(d, h), nn.ReLU()]
+            d = h
+        self.network = nn.Sequential(*layers, nn.Linear(d, action_dim))
 
     def forward(self, obs):
         logits = self.network(obs)
@@ -118,13 +115,7 @@ class GRPOTrainer:
         }
 
     def _create_policy_copy(self):
-        policy_copy = GRPOPolicy(
-            obs_dim=self.policy.network[0].in_features,
-            action_dim=self.policy.network[-1].out_features,
-            hidden_dim=256,
-        )
-        policy_copy.load_state_dict(self.policy.state_dict())
-        return policy_copy
+        return copy.deepcopy(self.policy)  # same architecture, whatever the hidden sizes
 
     def train_step(self, num_episodes=10):
         self.old_policy = self._create_policy_copy()

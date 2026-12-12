@@ -82,7 +82,7 @@ def _rl(algo, timesteps):
 
 def run_grpo(task, seed=0):
     from methods_rl import run_grpo as _g
-    return _g(task)
+    return _g(task, total_timesteps=RL_TIMESTEPS, seed=seed)
 
 
 def _rgcfrl(algo, timesteps):
@@ -95,7 +95,7 @@ def _rgcfrl(algo, timesteps):
 
 def run_rgcfrl_grpo(task, seed=0):
     from methods_rl import run_rgcfrl_grpo as _g
-    return _g(task)
+    return _g(task, total_timesteps=RL_TIMESTEPS, seed=seed)
 
 
 RL_TIMESTEPS = int(os.environ.get("RL_TIMESTEPS", "20000"))
