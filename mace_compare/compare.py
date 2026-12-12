@@ -102,6 +102,8 @@ RL_TIMESTEPS = int(os.environ.get("RL_TIMESTEPS", "20000"))
 DRIVERS = {"our": lambda task, seed=0: run_our(task),
            "mace": lambda task, seed=0: run_mace(task),
            "certifai": run_certifai, "dice": run_dice,
+           "dice_genetic": lambda task, seed=0: __import__("methods_extra").run_dice(task, method="genetic"),
+           "nice": lambda task, seed=0: __import__("methods_extra").run_nice(task),
            "ppo": _rl("ppo", RL_TIMESTEPS), "a2c": _rl("a2c", RL_TIMESTEPS),
            "dqn": _rl("dqn", RL_TIMESTEPS), "ddqn": _rl("ddqn", RL_TIMESTEPS),
            "grpo": run_grpo,

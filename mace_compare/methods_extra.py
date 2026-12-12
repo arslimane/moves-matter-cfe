@@ -66,14 +66,14 @@ def run_certifai(task, generations=3):
     return _rows(task, "certifai", results[:len(task.factuals)])
 
 
-def run_dice(task, total_CFs=1):
+def run_dice(task, total_CFs=1, method="random"):
     import dice_ml
     cols = task.input_cols
     df = task.dataset_obj.data_frame_kurz[cols + [task.output_col]].copy()
     df[task.output_col] = df[task.output_col].astype(int)
     d = dice_ml.Data(dataframe=df, continuous_features=list(cols), outcome_name=task.output_col)
     m = dice_ml.Model(model=task.black_box, backend="sklearn")
-    exp = dice_ml.Dice(d, m, method="random")
+    exp = dice_ml.Dice(d, m, method=method)
 
     results = []
     for sid in range(len(task.factuals)):
@@ -93,4 +93,30 @@ def run_dice(task, total_CFs=1):
             results.append((found, cf if found else None, secs, q))
         except Exception:
             results.append((False, None, time.perf_counter() - t0, task.black_box.rows))
-    return _rows(task, "dice", results)
+    return _rows(task, "dice" if method == "random" else f"dice_{method}", results)
+
+
+def run_nice(task):
+    """NICE (Brughmans et al.): copy values from the nearest unlike training instance,
+    greedily, optimizing sparsity. Black-box: only predict_proba is used."""
+    from nice import NICE
+    cols = task.input_cols
+    cat = [j for j, c in enumerate(cols) if c in task.nominal_cols]
+    num = [j for j in range(len(cols)) if j not in cat]
+    explainer = NICE(predict_fn=task.black_box.predict_proba,
+                     X_train=task.train_frame[cols].values.astype(float), cat_feat=cat, num_feat=num,
+                     y_train=task.train_labels, optimization="sparsity", justified_cf=True)
+    results = []
+    for sid in range(len(task.factuals)):
+        factual = task.factuals.iloc[sid][cols].values.astype(float)
+        task.black_box.reset()
+        t0 = time.perf_counter()
+        try:
+            cf = np.asarray(explainer.explain(factual.reshape(1, -1)), dtype=float).reshape(-1)
+            secs, q = time.perf_counter() - t0, task.black_box.rows
+            cf = task.round_ints(cf)
+            found = task.predict_row(cf) != task.predict_row(factual)
+            results.append((found, cf if found else None, secs, q))
+        except Exception:
+            results.append((False, None, time.perf_counter() - t0, task.black_box.rows))
+    return _rows(task, "nice", results)
