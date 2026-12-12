@@ -83,8 +83,8 @@ class GenericTask:
                                 for c in self.input_cols], dtype=float)
         # target-class rows, used by metrics.plausibility
         target_cls = 0 if gen_cf_for == "pos_only" else 1
-        self._plaus_ref = self.data_frame[self.data_frame[self.output_col] == target_cls][
-            self.input_cols].values.astype(float)
+        # training split only: detectors must not see the test rows whose CFs they judge
+        self._plaus_ref = self.train_frame[self.train_labels == target_cls][self.input_cols].values.astype(float)
         self.int_cols = set(self._int_like)
         attrs = {c: SimpleNamespace(mutability=True, actionability="any",
                                     lower_bound=self.lower[c], upper_bound=self.upper[c],

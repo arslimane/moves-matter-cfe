@@ -110,8 +110,8 @@ class MaceTask:
         self._range = np.array([max(self.upper[c] - self.lower[c], 1e-9)
                                 for c in self.input_cols], dtype=float)
         target_cls = 0 if gen_cf_for == "pos_only" else 1
-        dfk = self.dataset_obj.data_frame_kurz
-        self._plaus_ref = dfk[dfk[self.output_col] == target_cls][self.input_cols].values.astype(float)
+        # training split only: detectors must not see the test rows whose CFs they judge
+        self._plaus_ref = self.train_frame[self.train_labels == target_cls][self.input_cols].values.astype(float)
 
     # ----- data export for env-based methods -------------------------------
     def write_env_csv(self, path):

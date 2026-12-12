@@ -45,3 +45,18 @@ def test_build_row_has_quality_fields(diabetes_tree):
     rows = evaluate(diabetes_tree, "our", RGCF(diabetes_tree).generate)
     for k in ("lof_outlier", "iforest_score", "gower_knn", "dist_nominal", "act_violations"):
         assert k in rows[0]
+
+
+def _assert_ref_is_train_target(task):
+    import numpy as np
+    keys = {np.asarray(r, dtype=float).tobytes() for r in task.train_frame[task.input_cols].values}
+    assert all(np.asarray(r, dtype=float).tobytes() in keys for r in task._plaus_ref)
+    assert len(task._plaus_ref) == int((task.train_labels == 1).sum())
+
+
+def test_plaus_ref_is_training_target_class_generic(diabetes_tree):
+    _assert_ref_is_train_target(diabetes_tree)
+
+
+def test_plaus_ref_is_training_target_class_mace(compass_tree):
+    _assert_ref_is_train_target(compass_tree)
