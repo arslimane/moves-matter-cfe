@@ -50,7 +50,7 @@ def _init(cfg):
     plo, phi = data.astype(float).min().values, data.astype(float).max().values
     span = np.where(hi > lo, hi - lo, 1.0)
     slope = np.where(hi > lo, (phi - plo) / span, 1.0)
-    icpt = plo - slope * lo
+    icpt = np.where(hi > lo, plo - slope * lo, 0.0)  # constant column: OCEAN scales it to NaN; keep raw
     model = copy.deepcopy(_as_forest(joblib.load(cfg["model"])))
     for est in model.estimators_:
         t = est.tree_
@@ -58,21 +58,23 @@ def _init(cfg):
             f = t.feature[node]
             if f >= 0:
                 t.threshold[node] = slope[f] * t.threshold[node] + icpt[f]
-    return ConstraintProgrammingExplainer(model, mapper=mapper), slope, icpt
+    return ConstraintProgrammingExplainer(model, mapper=mapper), slope, icpt, hi <= lo
 
 
 def main():
-    explainer = slope = icpt = None
+    explainer = slope = icpt = const = None
     for line in sys.stdin:
         msg = json.loads(line)
         if "init" in msg:
             threading.Thread(target=_die_with_parent, args=(msg["init"]["parent_pid"],), daemon=True).start()
-            explainer, slope, icpt = _init(msg["init"])
+            explainer, slope, icpt, const = _init(msg["init"])
             print("ready", flush=True)
             continue
         x = slope * np.asarray(msg["x"], float) + icpt
         e = explainer.explain(x, y=int(msg["y"]), norm=1, max_time=int(msg["max_time"]))
-        cf = None if e is None else ((np.asarray(e.to_numpy(), float).reshape(-1) - icpt) / slope).tolist()
+        cf = None
+        if e is not None:  # a constant column can't be split on: the factual's value is the answer
+            cf = np.where(const, msg["x"], (np.asarray(e.to_numpy(), float).reshape(-1) - icpt) / slope).tolist()
         print(json.dumps({"cf": cf, "status": explainer.get_solving_status()}), flush=True)
 
 

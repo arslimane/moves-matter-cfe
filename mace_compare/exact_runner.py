@@ -165,6 +165,27 @@ def _ocean_server(task):
     return proc
 
 
+def _snap_to_splits(model, x, cf, ints, keep):
+    """Per feature, the point nearest x past the splits OCEAN's cf crossed, as sklearn sees it
+    (it tests float32(v) <= t; OCEAN returns t plus float noise). Features with keep=False stay at x."""
+    import numpy as np
+    trees = getattr(model, "estimators_", [model])
+    out = np.array(x, float)
+    x32 = x.astype(np.float32)
+    for j in np.where(keep)[0]:
+        th = np.unique(np.concatenate([e.tree_.threshold[e.tree_.feature == j] for e in trees]))
+        if cf[j] > x[j]:
+            t = th[(x32[j] <= th) & (th < cf[j])]
+            if len(t):
+                out[j] = np.floor(t.max()) + 1 if ints[j] else float(np.nextafter(np.float32(t.max()), np.float32(np.inf)))
+        else:
+            t = th[(cf[j] <= th) & (th < x32[j])]
+            if len(t):
+                t32 = np.float32(t.min())
+                out[j] = np.floor(t.min()) if ints[j] else float(t32 if t32 <= t.min() else np.nextafter(t32, np.float32(-np.inf)))
+    return out
+
+
 def ocean_solver(task, sid):
     """Exact OCEAN (CP-SAT backend, free) counterfactual for factual `sid` of `task`."""
     import json
@@ -180,8 +201,16 @@ def ocean_solver(task, sid):
         return None, False, "timeout"
     if out["cf"] is None:
         return None, False
-    cf = task.round_ints(np.asarray(out["cf"], float))
-    return cf, task.predict_row(cf) == target
+    raw = np.asarray(out["cf"], float)
+    ints = np.array([c in task.int_cols for c in task.input_cols])
+    rng = np.array([task.upper[c] - task.lower[c] for c in task.input_cols], float)
+    moved = raw != factual
+    # tiny moves are float noise unless the CF needs them (a near-zero-cost crossing of a split at x)
+    for keep in (moved & (np.abs(raw - factual) > 1e-6 * np.maximum(rng, 1e-12)), moved):
+        cf = task.round_ints(_snap_to_splits(task.sklearn_model, factual, raw, ints, keep))
+        if task.predict_row(cf) == target:
+            return cf, True
+    return cf, False
 
 
 ocean_solver.prepare = _ocean_server  # server start + CP model build happen before the first clock

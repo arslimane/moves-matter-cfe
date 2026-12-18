@@ -38,8 +38,8 @@ echo "#### BLOCK=$BLOCK start $(date '+%F %T') N=$N SEEDS='$SEEDS' SEEDS_HEAVY='
 job() {  # job <name> <compare.py args...>: one background compare.py run, throttled to MAXJOBS
   local name=$1; shift
   while [ "$(jobs -rp | wc -l)" -ge "$MAXJOBS" ]; do sleep 5; done
-  ( python compare.py "$@" -o "$OUT/parts/$name" >> "$OUT/logs/$name.log" 2>&1
-    echo "[$(date +%T)] done $name (exit $?)" ) &
+  ( python compare.py "$@" -o "$OUT/parts/$name" >> "$OUT/logs/$name.log" 2>&1; rc=$?  # $(date) would reset $?
+    echo "[$(date +%T)] done $name (exit $rc)" ) &
 }
 
 case "$BLOCK" in

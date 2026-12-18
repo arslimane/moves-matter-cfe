@@ -64,3 +64,18 @@ def test_ocean_input_spans_the_task_bounds(tmp_path):
     df = pd.read_csv(_ocean_train_csv(task, str(tmp_path / "t.csv")))
     for c in task.input_cols:
         assert df[c].min() == task.lower[c] and df[c].max() == task.upper[c], c
+
+
+def test_ocean_handles_constant_training_column():
+    # german's OtherLoansAtStore is constant in training: OCEAN's scaling turned it into NaN
+    from exact_runner import run_exact
+    res = run_exact({"dataset": "german", "model": "tree", "n_factuals": 2}, "ocean", [0, 1], timeout_s=120)
+    assert [r[3] for r in res] == ["ok", "ok"]
+
+
+def test_ocean_cf_lands_past_the_split_sklearn_sees():
+    # german tree: OCEAN put features a float32 hair above integer splits (39.00000007 vs t=39.0)
+    # and nearest-rounding put LoanAmount back on its split (2249.0005 -> 2249): all three failed
+    from exact_runner import run_exact
+    res = run_exact({"dataset": "german", "model": "tree", "n_factuals": 11}, "ocean", [2, 4, 10], timeout_s=120)
+    assert [r[3] for r in res] == ["ok", "ok", "ok"]
