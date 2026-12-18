@@ -1,0 +1,4 @@
+dataset,model,method,seed,n,coverage_pct,mean_distance,mean_sparsity,mean_time_s,mean_plausibility,mean_queries,train_time_s
+adult,forest,our@w=wpx2,0,100,100.0,0.0041,1.0,0.582,0.0379,301.7,0.0
+adult,forest,rgcfrl_ppo@w=wpx2,0,100,100.0,0.0101,1.03,0.165,0.0415,8.4,287.942
+adult,forest,rgcfrl_ppo_r@w=wpx2,0,100,100.0,0.0053,1.02,0.192,0.0387,20.3,287.942

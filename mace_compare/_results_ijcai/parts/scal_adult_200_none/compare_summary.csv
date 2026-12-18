@@ -1,0 +1,13 @@
+dataset,model,method,seed,n,coverage_pct,mean_distance,mean_sparsity,mean_time_s,mean_plausibility,mean_queries,train_time_s
+adult,rf:200:none,mace,0,25,0.0,,,200.0,,,0.0
+adult,rf:200:none,our,0,25,100.0,0.004,1.0,10.196,0.0388,316.5,0.0
+adult,rf:200:none,rgcfrl_ppo,0,25,100.0,0.0096,1.04,1.518,0.042,6.5,2133.336
+adult,rf:200:none,rgcfrl_ppo,1,25,100.0,0.0106,1.0,1.046,0.0431,7.9,1651.753
+adult,rf:200:none,rgcfrl_ppo,2,25,100.0,0.0075,1.0,1.017,0.0414,8.5,1606.794
+adult,rf:200:none,rgcfrl_ppo,3,25,100.0,0.0091,1.0,1.211,0.0426,4.9,2013.584
+adult,rf:200:none,rgcfrl_ppo,4,25,100.0,0.0114,1.0,1.845,0.0439,9.0,2707.067
+adult,rf:200:none,rgcfrl_ppo_r,0,25,100.0,0.0046,1.0,1.962,0.0398,18.5,2133.336
+adult,rf:200:none,rgcfrl_ppo_r,1,25,100.0,0.006,1.0,1.338,0.0403,19.9,1651.753
+adult,rf:200:none,rgcfrl_ppo_r,2,25,100.0,0.0046,1.0,1.321,0.0398,20.5,1606.794
+adult,rf:200:none,rgcfrl_ppo_r,3,25,100.0,0.0045,1.0,1.594,0.0398,16.9,2013.584
+adult,rf:200:none,rgcfrl_ppo_r,4,25,100.0,0.0045,1.0,2.34,0.0398,21.0,2707.067

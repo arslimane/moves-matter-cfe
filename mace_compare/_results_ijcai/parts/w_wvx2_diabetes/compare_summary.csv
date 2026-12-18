@@ -1,0 +1,4 @@
+dataset,model,method,seed,n,coverage_pct,mean_distance,mean_sparsity,mean_time_s,mean_plausibility,mean_queries,train_time_s
+diabetes,forest,our@w=wvx2,0,100,100.0,0.031,1.33,1.787,0.0733,1009.6,0.0
+diabetes,forest,rgcfrl_ppo@w=wvx2,0,100,100.0,0.0558,1.6,0.164,0.0757,20.4,240.993
+diabetes,forest,rgcfrl_ppo_r@w=wvx2,0,100,100.0,0.0343,1.47,0.197,0.0685,31.2,240.993
