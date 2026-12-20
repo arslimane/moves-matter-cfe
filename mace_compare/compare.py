@@ -45,6 +45,12 @@ def run_our(task):
     return evaluate(task, "our", rgcf.generate)
 
 
+def run_our_q(task):
+    """RGCF-Search with its scan restricted to the 9-quantile pool the policies use (reviewer control)."""
+    rgcf = RGCF(task, n_grid=getattr(task, "n_grid", 9), value_source="quantile")
+    return evaluate(task, "our_q", rgcf.generate)
+
+
 def run_exact_method(task, method):
     """Exact white-box solver (MACE / OCEAN) in a timed worker; queries are n/a."""
     cols = task.input_cols
@@ -106,6 +112,8 @@ DRIVERS = {"our": lambda task, seed=0: run_our(task),
            "certifai": run_certifai, "dice": run_dice,
            "dice_genetic": lambda task, seed=0: __import__("methods_extra").run_dice(task, method="genetic"),
            "nice": lambda task, seed=0: __import__("methods_extra").run_nice(task),
+           "nice_prox": lambda task, seed=0: __import__("methods_extra").run_nice(task, "proximity"),
+           "our_q": lambda task, seed=0: run_our_q(task),
            "ocean": lambda task, seed=0: run_exact_method(task, "ocean"),
            "cfrl": lambda task, seed=0: __import__("methods_extra").run_cfrl(task, seed=seed),
            "ppo": _rl("ppo", RL_TIMESTEPS), "a2c": _rl("a2c", RL_TIMESTEPS),
@@ -191,6 +199,8 @@ def summarize(per_sample):
 
 # --------------------------------------------------------------------------- #
 def main():
+    from full_speed import full_speed
+    full_speed()
     args = build_parser().parse_args()
     os.makedirs(args.out, exist_ok=True)
     per_sample_path = os.path.join(args.out, "compare_per_sample.csv")

@@ -77,10 +77,12 @@ def run_rl(task, algo="ppo", total_timesteps=20000, max_steps=150, tries=10, see
     # generation: deterministic rollouts, keep nearest valid flip per factual
     inner.use_random_sampling = False
     cols = task.input_cols
+    rgcf = _refiner(task)
     rows = []
     for sid in range(len(task.factuals)):
         # locate this factual's row index in the env csv (match feature values)
         factual = task.factuals.iloc[sid][cols].values.astype(float)
+        orig, target = _orig_target(task, factual)  # before reset: not charged to generation
         task.black_box.reset()
         idx = _find_row(inner, factual)
         inner.current_instance_idx = idx
@@ -101,12 +103,22 @@ def run_rl(task, algo="ppo", total_timesteps=20000, max_steps=150, tries=10, see
                         best_d, best_cf = d, cf
                     break
         secs = time.perf_counter() - t1
-        rows.append(build_row(task, algo, sid, factual, best_cf,
-                              best_cf is not None, secs, train_time,
-                              train_queries=train_queries))
+        rows.extend(_raw_and_refined(task, rgcf, algo, sid, factual, orig, target, best_cf, secs,
+                                     train_time, train_queries, int(best_cf is not None)))
     for r in rows:
         r["train_steps"] = train_steps
     return rows
+
+
+def _refiner(task):
+    """The RGCF refinement (sparsify + shrink) used for the +R rows of every policy."""
+    from our_method import RGCF
+    return RGCF(task, n_grid=getattr(task, "n_grid", 9))
+
+
+def _orig_target(task, factual):
+    orig = task.round_ints(factual)
+    return orig, 1 - task.predict_row(orig)
 
 
 def _raw_and_refined(task, rgcf, name, sid, factual, original, target, best_cf, secs,
@@ -429,9 +441,11 @@ def run_grpo(task, total_timesteps=20000, seed=0, steps_per_iteration=6, max_ste
     env.use_random_sampling = False
     policy.eval()
     cols = task.input_cols
+    rgcf = _refiner(task)
     rows = []
     for sid in range(len(task.factuals)):
         factual = task.factuals.iloc[sid][cols].values.astype(float)
+        orig, target = _orig_target(task, factual)
         task.black_box.reset()
         env.current_instance_idx = _find_row(env, factual)
         best_cf, best_d = None, np.inf
@@ -452,9 +466,8 @@ def run_grpo(task, total_timesteps=20000, seed=0, steps_per_iteration=6, max_ste
                         best_d, best_cf = d, cf
                     break
         secs = time.perf_counter() - t1
-        rows.append(build_row(task, "grpo", sid, factual, best_cf,
-                              best_cf is not None, secs, train_time,
-                              train_queries=train_queries))
+        rows.extend(_raw_and_refined(task, rgcf, "grpo", sid, factual, orig, target, best_cf, secs,
+                                     train_time, train_queries, int(best_cf is not None)))
     for r in rows:
         r["train_steps"] = train_steps
     return rows

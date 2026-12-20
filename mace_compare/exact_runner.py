@@ -21,6 +21,8 @@ def _resolve(method):
 
 
 def _worker(task_spec, method, in_q, out_q):
+    from full_speed import full_speed
+    full_speed()  # spawned workers do not inherit the parent's opt-out
     task = None
     if task_spec is not None:
         from compare import make_task

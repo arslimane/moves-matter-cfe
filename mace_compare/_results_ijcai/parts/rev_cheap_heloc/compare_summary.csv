@@ -1,0 +1,13 @@
+dataset,model,method,seed,n,coverage_pct,mean_distance,mean_sparsity,mean_time_s,mean_plausibility,mean_queries,train_time_s
+heloc,forest,nice_prox,0,100,100.0,0.0112,3.56,0.008,0.0452,45.6,0.0
+heloc,forest,our_q,0,100,100.0,0.0079,1.27,0.294,0.0514,354.9,0.0
+heloc,mlp,nice_prox,0,100,100.0,0.0155,3.73,0.004,0.046,49.3,0.0
+heloc,mlp,our_q,0,100,100.0,0.0066,1.0,0.059,0.0555,201.2,0.0
+heloc,mlp64,nice_prox,0,100,100.0,0.0075,2.39,0.003,0.0455,33.8,0.0
+heloc,mlp64,our_q,0,100,100.0,0.0025,1.0,0.067,0.0501,199.4,0.0
+heloc,rf100,nice_prox,0,100,100.0,0.0157,5.88,0.058,0.0453,69.7,0.0
+heloc,rf100,our_q,0,100,100.0,0.0156,1.69,1.922,0.0534,543.2,0.0
+heloc,tree,nice_prox,0,100,100.0,0.0077,2.31,0.003,0.0438,28.3,0.0
+heloc,tree,our_q,0,100,99.0,0.0015,1.0,0.04,0.0462,197.1,0.0
+heloc,xgb,nice_prox,0,100,100.0,0.0105,3.68,0.009,0.0456,49.0,0.0
+heloc,xgb,our_q,0,100,100.0,0.0097,1.34,0.294,0.0511,389.0,0.0

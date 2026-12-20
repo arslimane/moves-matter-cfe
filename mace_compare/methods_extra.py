@@ -96,16 +96,16 @@ def run_dice(task, total_CFs=1, method="random"):
     return _rows(task, "dice" if method == "random" else f"dice_{method}", results)
 
 
-def run_nice(task):
+def run_nice(task, optimization="sparsity"):
     """NICE (Brughmans et al.): copy values from the nearest unlike training instance,
-    greedily, optimizing sparsity. Black-box: only predict_proba is used."""
+    greedily, optimizing `optimization` (sparsity: its default; proximity). Black-box: only predict_proba is used."""
     from nice import NICE
     cols = task.input_cols
     cat = [j for j, c in enumerate(cols) if c in task.nominal_cols]
     num = [j for j in range(len(cols)) if j not in cat]
     explainer = NICE(predict_fn=task.black_box.predict_proba,
                      X_train=task.train_frame[cols].values.astype(float), cat_feat=cat, num_feat=num,
-                     y_train=task.train_labels, optimization="sparsity", justified_cf=True)
+                     y_train=task.train_labels, optimization=optimization, justified_cf=True)
     results = []
     for sid in range(len(task.factuals)):
         factual = task.factuals.iloc[sid][cols].values.astype(float)
@@ -119,7 +119,7 @@ def run_nice(task):
             results.append((found, cf if found else None, secs, q))
         except Exception:
             results.append((False, None, time.perf_counter() - t0, task.black_box.rows))
-    return _rows(task, "nice", results)
+    return _rows(task, "nice" if optimization == "sparsity" else f"nice_{optimization[:4]}", results)
 
 
 CFRL_TRAIN_STEPS = 20000  # alibi default is 1e5; capped to the RL budget (see ledger ruling)

@@ -1,0 +1,13 @@
+dataset,model,method,seed,n,coverage_pct,mean_distance,mean_sparsity,mean_time_s,mean_plausibility,mean_queries,train_time_s
+compass,forest,nice_prox,0,100,100.0,0.0146,1.0,0.003,0.0023,2.0,0.0
+compass,forest,our_q,0,100,100.0,0.0185,1.0,0.018,0.0034,9.8,0.0
+compass,mlp,nice_prox,0,100,100.0,0.0158,1.0,0.001,0.0025,2.0,0.0
+compass,mlp,our_q,0,100,100.0,0.0152,1.0,0.004,0.0026,9.5,0.0
+compass,mlp64,nice_prox,0,100,100.0,0.0172,1.0,0.001,0.0028,2.0,0.0
+compass,mlp64,our_q,0,100,100.0,0.0166,1.0,0.004,0.0029,9.6,0.0
+compass,rf100,nice_prox,0,100,100.0,0.0161,1.0,0.013,0.0028,2.0,0.0
+compass,rf100,our_q,0,100,100.0,0.0196,1.0,0.092,0.0035,9.9,0.0
+compass,tree,nice_prox,0,100,100.0,0.0165,1.0,0.001,0.0024,2.0,0.0
+compass,tree,our_q,0,100,100.0,0.0196,1.0,0.005,0.0036,10.0,0.0
+compass,xgb,nice_prox,0,100,100.0,0.0157,1.0,0.003,0.0029,2.0,0.0
+compass,xgb,our_q,0,100,100.0,0.0175,1.0,0.019,0.0029,9.9,0.0

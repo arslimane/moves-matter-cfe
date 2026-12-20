@@ -79,4 +79,6 @@ def main():
 
 
 if __name__ == "__main__":
+    from full_speed import full_speed  # sibling module, stdlib only
+    full_speed()
     main()
