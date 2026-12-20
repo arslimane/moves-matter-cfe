@@ -6,7 +6,7 @@ import pandas as pd
 
 def test_break_even():
     from stats import break_even
-    assert abs(break_even(80, 0.1, 13.3) - 6.06) < 0.01
+    assert break_even(80, 0.1, 13.3) == 7  # 6.06 rounded up
     assert break_even(80, 1.0, 0.5) == math.inf
 
 

@@ -33,9 +33,10 @@ def regret(df):
 
 
 def break_even(train_s, gen_s, base_gen_s):
-    """Explanations after which training pays off against a baseline taking base_gen_s per explanation."""
+    """Explanations after which training pays off against a baseline taking base_gen_s per explanation
+    (rounded up: the first whole explanation count at which it has paid off)."""
     gap = base_gen_s - gen_s
-    return train_s / gap if gap > 0 else math.inf
+    return math.ceil(train_s / gap) if gap > 0 else math.inf
 
 
 def holm(p):

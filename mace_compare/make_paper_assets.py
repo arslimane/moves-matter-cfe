@@ -127,6 +127,9 @@ def results_table(df, models, path, tag):
         num(f"{tag}SvsX{ex}farther", float((diff > 1e-6).mean() * 100), 0)
         num(f"{tag}SvsX{ex}meanS", x["s"].mean(), 4)
         num(f"{tag}SvsX{ex}meanX", x["e"].mean(), 4)
+        tol = 1e-3  # MACE's epsilon: differences below it are ties
+        num(f"{tag}SvsX{ex}closertol", float((diff < -tol).mean() * 100), 0)
+        num(f"{tag}SvsX{ex}fartol", float((diff > tol).mean() * 100), 0)
     for a, b, key in (("our_q", "rgcfrl_ppo_r", "QvsPPO"), ("our_q", "our", "QvsS"), ("nice_prox", "our", "NPvsS")):
         if a in methods and b in methods:
             x = pd.concat([sm[sm["method"] == a].set_index(stats.CELL)["distance"],
@@ -173,6 +176,10 @@ def regret_table(df, path):
         num(f"regretmed{name(m)}", r.median() if len(r) else np.nan)
         num(f"regretbelow{name(m)}", float((r < 0.999).mean() * 100) if len(r) else np.nan, 1)
         num(f"regretwithin{name(m)}", float((r <= 1.05).mean() * 100) if len(r) else np.nan, 1)
+        dm = d[d["method"] == m].assign(add=lambda x: x["distance"] - x["distance"] / x["regret"])
+        a = stats.seed_mean(dm)["add"].dropna()  # additive regret dist - dist*
+        num(f"regretaddmed{name(m)}", a.median() if len(a) else np.nan, 4)
+        num(f"regretaddmean{name(m)}", a.mean() if len(a) else np.nan, 4)
     ex = d[d["method"].isin(stats.EXACT) & (d["found"] > 0)].groupby(stats.CELL).size()
     allcells = d.groupby(stats.CELL).size()
     num("regretNA", str(int(len(allcells) - len(ex))))
@@ -199,6 +206,8 @@ def breakeven_table(df, path):
         num(f"breakevensearch{p}", be[2], 0)
         num(f"trainqueries{p}", tq / 1000, 0)
         num(f"breakevenqsearch{p}", beq, 0)
+        qq = d[d["method"] == "our_q"]["queries"].mean()
+        num(f"breakevenqsearchq{p}", stats.break_even(tq, dm["queries"].mean(), qq), 0)
     tabular(path, ["Policy", "Train (s)", "Gen. (s)", "vs MACE", "vs OCEAN", "vs Search", "Train q. (k)", "vs Search (q.)"], rows)
 
 
@@ -469,6 +478,9 @@ def cd_fig(df, metric, path):
         ax.vlines([1, 1 + cd], 1.2, 1.4, color="#333333", lw=1.2)
         ax.text(1 + cd + 0.1, 1.3, f"CD = {cd:.2f}", ha="left", va="center", fontsize=6)
         num(f"cd{metric}", cd, 2)
+        num(f"cdk{metric}", str(k))
+        cs = stats.common_solved(d, methods)
+        num(f"cdN{metric}", str(len(cs.groupby(["dataset", "model", "method"])[metric].mean().unstack("method")[list(methods)].dropna())))
         num(f"friedmanp{metric}", r"<10^{-4}" if p < 1e-4 else f"={p:.3f}")
     else:
         ax.text(0.5, 0.5, "n/a (needs >= 2 settings)", ha="center", transform=ax.transAxes)
