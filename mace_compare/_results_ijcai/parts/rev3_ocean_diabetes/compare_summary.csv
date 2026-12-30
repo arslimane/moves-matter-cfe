@@ -1,0 +1,4 @@
+dataset,model,method,seed,n,coverage_pct,mean_distance,mean_sparsity,mean_time_s,mean_plausibility,mean_queries,train_time_s
+diabetes,forest,ocean,0,100,100.0,0.0129,2.79,0.946,0.0681,,0.0
+diabetes,tree,ocean,0,100,100.0,0.005,1.27,0.046,0.0697,,0.0
+diabetes,xgb,ocean,0,100,100.0,0.0122,3.15,2.119,0.0681,,0.0

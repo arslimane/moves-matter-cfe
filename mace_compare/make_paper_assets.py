@@ -25,10 +25,11 @@ NAMES = {"our": "RGCF-Search", "mace": "MACE", "ocean": "OCEAN", "nice": "NICE",
          "dice_genetic": "DiCE-gen", "certifai": "CERTIFAI", "cfrl": "CFRL",
          "our_q": "RGCF-Search (9-q)", "nice_prox": "NICE (prox.)", "our_both": "RGCF-Search (both)",
          "nice_r": "NICE+R", "nice_prox_r": "NICE (prox.)+R"}
-NAMES.update({f"{p}_gr": f"{p.upper()}+R" for p in POLICIES})
-NAMES.update({p: p.upper() for p in POLICIES})
-NAMES.update({f"rgcfrl_{p}": f"RGCF-{p.upper()}" for p in POLICIES})
-NAMES.update({f"rgcfrl_{p}_r": f"RGCF-{p.upper()}+R" for p in POLICIES})
+PLABEL = {p: p.upper() for p in POLICIES} | {"ddqn": "DQN-T"}  # "ddqn" is DQN with a slow target, not double Q
+NAMES.update({f"{p}_gr": f"{PLABEL[p]}+R" for p in POLICIES})
+NAMES.update({p: PLABEL[p] for p in POLICIES})
+NAMES.update({f"rgcfrl_{p}": f"RGCF-{PLABEL[p]}" for p in POLICIES})
+NAMES.update({f"rgcfrl_{p}_r": f"RGCF-{PLABEL[p]}+R" for p in POLICIES})
 FAMILY = {"mace": "Exact", "ocean": "Exact", "our": "RGCF-Search", "nice": "Heuristic", "dice": "Heuristic",
           "dice_genetic": "Heuristic", "certifai": "Heuristic", "cfrl": "Learned (CFRL)",
           "our_q": "RGCF-Search", "nice_prox": "Heuristic", "our_both": "RGCF-Search",
@@ -129,6 +130,7 @@ def results_table(df, models, path, tag):
     if ("our", "mace") in sig:
         num(f"{tag}pSearchMACE", sig[("our", "mace")], 2)
     sm = stats.seed_mean(d)
+    tolsig = {}  # exact solvers: tie-aware test (differences within MACE's epsilon are ties)
     for ex in [e for e in ("mace", "ocean") if e in methods]:
         x = pd.concat([sm[sm["method"] == "our"].set_index(stats.CELL)["distance"],
                        sm[sm["method"] == ex].set_index(stats.CELL)["distance"]], axis=1, keys=["s", "e"], join="inner").dropna()
@@ -142,6 +144,7 @@ def results_table(df, models, path, tag):
         tol = 1e-3  # MACE's epsilon: differences below it are ties
         dt = diff.where(diff.abs() > tol, 0.0)
         p_tol = ss.wilcoxon(dt[dt != 0]).pvalue if (dt != 0).sum() > 0 else 1.0
+        tolsig[ex] = p_tol
         num(f"{tag}pSvsX{ex}tol", r"<10^{-4}" if p_tol < 1e-4 else f"={p_tol:.3f}")
         num(f"{tag}SvsX{ex}closertol", float((diff < -tol).mean() * 100), 0)
         num(f"{tag}SvsX{ex}fartol", float((diff > tol).mean() * 100), 0)
@@ -163,12 +166,11 @@ def results_table(df, models, path, tag):
         for mdl in sorted(set(de["model"])):
             num(f"{tag}cov{ex}{mdl}", float(de[de["model"] == mdl]["found"].mean() * 100), 0)
         if ex == "ocean":
-            num(f"{tag}oceanfail", str(int((de["status"] == "fail").sum())))
-            num(f"{tag}oceantimeout", str(int((de["status"] == "timeout").sum())))
-            for mdl in sorted(set(de["model"])):
-                dd = de[de["model"] == mdl]
-                num(f"{tag}oceanfail{mdl}", str(int((dd["status"] == "fail").sum())))
-                num(f"{tag}oceantimeout{mdl}", str(int((dd["status"] == "timeout").sum())))
+            # "fail": older runs, cause not recorded; "rounding" / "infeasible": recorded since 2026-12-30
+            for st, key in (("fail", "fail"), ("timeout", "timeout"), ("rounding", "rounding"), ("infeasible", "infeasible")):
+                num(f"{tag}ocean{key}", str(int((de["status"] == st).sum())))
+                for mdl in sorted(set(de["model"])):
+                    num(f"{tag}ocean{key}{mdl}", str(int((de[de["model"] == mdl]["status"] == st).sum())))
             num(f"{tag}oceanruns", str(int(len(de))))
     rows = []
     for m in methods:
@@ -176,7 +178,7 @@ def results_table(df, models, path, tag):
         cov = per_seed(dm.assign(found=dm["found"] * 100), "found", found_only=False)
         dist = per_seed(dm, "distance")
         common = with_common(d, m)["distance"].mean() if "our" in methods else np.nan
-        mark = r"$^\dagger$" if sig.get((m, "our"), 1) < 0.05 else ""
+        mark = r"$^\dagger$" if tolsig.get(m, sig.get((m, "our"), 1)) < 0.05 else ""
         mark += r"$^\ddagger$" if m == "our" and sig.get(("our", "mace"), 1) < 0.05 else ""
         train = dm.groupby(["dataset", "model", "seed"])["train_time"].first().mean()
         rows.append([name(m), pm(*cov, nd=1), pm(*dist, nd=4), fmt(common, 4) + mark, pm(*per_seed(dm, "sparsity"), nd=2),
@@ -205,6 +207,18 @@ def regret_table(df, path):
     allcells = d.groupby(stats.CELL).size()
     num("regretNA", str(int(len(allcells) - len(ex))))
     tabular(path, ["Method", "Med. ratio", "Mean $\\Delta$", "$\\le$1.05 (\\%)", "$n$"], rows)
+    # per dataset: pooled medians hide where the gap to the exact answer is
+    ms = [m for m in ("our", "rgcfrl_ppo_r", "nice_prox_r") if m in set(d["method"])]
+    rows = []
+    for ds in sorted(set(d["dataset"])):
+        row = [ds.capitalize() if ds != "heloc" else "HELOC"]
+        for m in ms:
+            g = stats.seed_mean(d[(d["method"] == m) & (d["dataset"] == ds)])
+            r, a = g["regret"].dropna(), g["add"].dropna()
+            row += [fmt(r.median()), fmt(a.mean(), 4)]
+        rows.append(row + [str(len(stats.seed_mean(d[(d["method"] == "our") & (d["dataset"] == ds)])["regret"].dropna()))])
+    hdr = ["Dataset"] + [h for m in ms for h in (f"{name(m)} ratio", "$\\Delta$")] + ["$n$"]
+    tabular(path.replace(".tex", "_dataset.tex"), hdr, rows)
 
 
 def breakeven_table(df, path):
@@ -247,8 +261,8 @@ def ablation_table(df, path):
     d = scope(df, ["forest", "mlp"], tagged=True)
     rows = []
     label = {"uniform": "uniform (9)", "uniform_full": "uniform ($|O_j|$)", "quantile": "quantile (9)",
-             "all": "all observed", "increment": "increment", "hybrid": "hybrid"}
-    for src in ["uniform", "uniform_full", "quantile", "all", "increment", "hybrid"]:
+             "all": "all observed", "increment": "increment", "increment_reach": "full-reach incr.", "hybrid": "hybrid"}
+    for src in ["uniform", "uniform_full", "quantile", "all", "increment", "increment_reach", "hybrid"]:
         cells = []
         for opt in ["exh", "greedy", "rand"]:
             dm = d[d["method"] == f"grid_{src}_{opt}"]
@@ -271,7 +285,7 @@ def ablation_table(df, path):
                 k = {p: "gen", f"{p}_r@genr": "genR", f"rgcfrl_{p}": "rgcfraw", f"rgcfrl_{p}_r": "rgcfR"}[m]
                 num(f"ref{k}dist{p}", dist, 3)
                 num(f"ref{k}cov{p}", cov, 0)
-        rows.append([p.upper()] + r)
+        rows.append([PLABEL[p]] + r)
     tabular(path.replace(".tex", "_refine.tex"), ["Policy", "Generic", "Generic+R", "RGCF raw", "RGCF+R"], rows)
 
 
@@ -392,7 +406,7 @@ def pareto_fig(df, path):
     handles = [plt.Line2D([], [], marker="o", ms=4, ls="", color=FAMILY_COLOR[f], label=f) for f in order if f in present]
     fig.legend(handles=handles, loc="lower center", ncol=3, fontsize=5.5, frameon=False, bbox_to_anchor=(0.55, 0.0),
                handletextpad=0.2, columnspacing=0.8)
-    fig.subplots_adjust(left=0.27, right=0.98, top=0.99, bottom=0.62 / fig.get_figheight())
+    fig.subplots_adjust(left=0.31, right=0.98, top=0.99, bottom=0.62 / fig.get_figheight())  # longest label fits
     fig.savefig(path)
     plt.close(fig)
 
@@ -449,7 +463,7 @@ def scaling_fig(df, path):
 
 def cd_methods(df, metric):
     """Methods in the CD diagram; exact solvers have no query count, so they sit out the queries one."""
-    cands = ["mace", "ocean", "our", "rgcfrl_ppo_r", "rgcfrl_dqn_r", "nice", "dice", "ppo"]
+    cands = ["mace", "ocean", "our", "rgcfrl_ppo_r", "nice_prox_r", "nice", "dice", "ppo"]
     if metric == "queries":
         cands = [m for m in cands if m not in stats.EXACT]
     return [m for m in cands if m in set(df["method"])]
@@ -524,6 +538,16 @@ def mono_numbers(results):
         m = pd.read_csv(p)
         num("monomulti", float((m["crossings"] > 1).mean() * 100) if len(m) else np.nan, 1)
         num("monopairs", str(len(m)))
+    p = os.path.join(results, "monotonicity_exact.csv")
+    if os.path.exists(p):  # exact check on the full observed pool, from the model's thresholds
+        m = pd.read_csv(p)
+        num("monoxpairs", str(len(m)))
+        num("monoxmulti", float((m["crossings"] > 1).mean() * 100), 1)
+        num("monoxcond", float(m["cond"].mean() * 100), 1)
+        num("monoxmulticond", float((m.loc[m["cond"], "crossings"] > 1).mean() * 100), 1)
+        for mc, g in m.groupby("model"):
+            num(f"monoxmulti{mc}", float((g["crossings"] > 1).mean() * 100), 1)
+            num(f"monoxcond{mc}", float(g["cond"].mean() * 100), 1)
 
 
 def main():

@@ -1,0 +1,15 @@
+dataset,model,method,seed,n,coverage_pct,mean_distance,mean_sparsity,mean_time_s,mean_plausibility,mean_queries,train_time_s
+compass,forest,grid_increment_reach_exh,0,100,100.0,0.0336,1.0,0.006,0.0042,15.5,0.0
+compass,forest,grid_increment_reach_greedy,0,100,100.0,0.0435,1.0,0.019,0.0044,21.4,0.0
+compass,forest,grid_increment_reach_rand,0,100,100.0,0.1365,1.08,0.009,0.0319,10.8,0.0
+compass,forest,grid_increment_reach_rand,1,100,100.0,0.1801,1.15,0.009,0.0759,9.8,0.0
+compass,forest,grid_increment_reach_rand,2,100,100.0,0.0904,1.14,0.009,0.0188,12.4,0.0
+compass,forest,grid_increment_reach_rand,3,100,100.0,0.1772,1.44,0.009,0.0211,13.3,0.0
+compass,forest,grid_increment_reach_rand,4,100,100.0,0.1698,1.19,0.008,0.0594,12.5,0.0
+compass,mlp,grid_increment_reach_exh,0,100,100.0,0.0255,1.0,0.002,0.004,15.4,0.0
+compass,mlp,grid_increment_reach_greedy,0,100,100.0,0.0315,1.0,0.012,0.0055,20.6,0.0
+compass,mlp,grid_increment_reach_rand,0,100,100.0,0.1217,1.0,0.003,0.0513,9.5,0.0
+compass,mlp,grid_increment_reach_rand,1,100,100.0,0.1551,1.0,0.005,0.0747,10.0,0.0
+compass,mlp,grid_increment_reach_rand,2,100,100.0,0.0866,1.19,0.004,0.0149,12.3,0.0
+compass,mlp,grid_increment_reach_rand,3,100,100.0,0.1857,1.48,0.004,0.031,13.2,0.0
+compass,mlp,grid_increment_reach_rand,4,100,100.0,0.1473,1.05,0.003,0.0761,12.3,0.0

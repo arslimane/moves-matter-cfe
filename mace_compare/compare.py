@@ -144,7 +144,7 @@ def _grid(source, opt):
     return driver
 
 
-for _src in ("uniform", "quantile", "all", "increment", "hybrid", "uniform_full"):
+for _src in ("uniform", "quantile", "all", "increment", "hybrid", "uniform_full", "increment_reach"):
     for _opt in ("exh", "greedy", "rand"):
         DRIVERS[f"grid_{_src}_{_opt}"] = _grid(_src, _opt)
 
@@ -152,7 +152,7 @@ for _src in ("uniform", "quantile", "all", "increment", "hybrid", "uniform_full"
 SEEDED = {"ppo", "a2c", "dqn", "ddqn", "grpo",
           "rgcfrl_ppo", "rgcfrl_a2c", "rgcfrl_dqn", "rgcfrl_ddqn", "rgcfrl_grpo"}
 SEEDED |= {"cfrl"}
-SEEDED |= {f"grid_{s}_rand" for s in ("uniform", "quantile", "all", "increment", "hybrid", "uniform_full")}
+SEEDED |= {f"grid_{s}_rand" for s in ("uniform", "quantile", "all", "increment", "hybrid", "uniform_full", "increment_reach")}
 KEY = ["dataset", "model", "method", "seed", "sample"]
 
 

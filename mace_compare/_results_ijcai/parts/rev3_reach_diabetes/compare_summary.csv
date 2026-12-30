@@ -1,0 +1,15 @@
+dataset,model,method,seed,n,coverage_pct,mean_distance,mean_sparsity,mean_time_s,mean_plausibility,mean_queries,train_time_s
+diabetes,forest,grid_increment_reach_exh,0,100,68.0,0.0285,1.0,0.031,0.0738,79.4,0.0
+diabetes,forest,grid_increment_reach_greedy,0,100,100.0,0.0493,1.42,0.13,0.0749,224.0,0.0
+diabetes,forest,grid_increment_reach_rand,0,100,100.0,0.1221,2.6,0.046,0.1294,77.9,0.0
+diabetes,forest,grid_increment_reach_rand,1,100,100.0,0.0976,2.5,0.047,0.1079,77.8,0.0
+diabetes,forest,grid_increment_reach_rand,2,100,100.0,0.0917,2.26,0.047,0.101,78.0,0.0
+diabetes,forest,grid_increment_reach_rand,3,100,100.0,0.0769,2.05,0.05,0.0927,78.5,0.0
+diabetes,forest,grid_increment_reach_rand,4,100,100.0,0.0808,1.91,0.048,0.0957,76.4,0.0
+diabetes,mlp,grid_increment_reach_exh,0,100,100.0,0.0328,1.0,0.01,0.0777,79.3,0.0
+diabetes,mlp,grid_increment_reach_greedy,0,100,100.0,0.0514,1.06,0.056,0.0791,176.1,0.0
+diabetes,mlp,grid_increment_reach_rand,0,100,100.0,0.0584,1.08,0.028,0.1071,77.1,0.0
+diabetes,mlp,grid_increment_reach_rand,1,100,100.0,0.0602,1.53,0.026,0.0941,75.0,0.0
+diabetes,mlp,grid_increment_reach_rand,2,100,100.0,0.0602,1.39,0.026,0.0908,78.0,0.0
+diabetes,mlp,grid_increment_reach_rand,3,100,100.0,0.0439,1.27,0.026,0.0767,76.9,0.0
+diabetes,mlp,grid_increment_reach_rand,4,100,100.0,0.0399,1.07,0.028,0.0801,73.6,0.0

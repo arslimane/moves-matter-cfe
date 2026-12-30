@@ -1,0 +1,4 @@
+dataset,model,method,seed,n,coverage_pct,mean_distance,mean_sparsity,mean_time_s,mean_plausibility,mean_queries,train_time_s
+german,forest,ocean,0,82,100.0,0.0023,1.46,1.736,0.1016,,0.0
+german,tree,ocean,0,82,100.0,0.0028,1.1,0.055,0.1035,,0.0
+german,xgb,ocean,0,70,100.0,0.0019,1.47,1.403,0.0999,,0.0

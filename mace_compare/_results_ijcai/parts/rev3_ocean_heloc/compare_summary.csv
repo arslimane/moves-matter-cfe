@@ -1,0 +1,4 @@
+dataset,model,method,seed,n,coverage_pct,mean_distance,mean_sparsity,mean_time_s,mean_plausibility,mean_queries,train_time_s
+heloc,forest,ocean,0,100,100.0,0.0023,2.96,10.604,0.0492,,0.0
+heloc,tree,ocean,0,100,100.0,0.0012,1.21,0.707,0.0461,,0.0
+heloc,xgb,ocean,0,100,100.0,0.0025,3.62,7.64,0.0489,,0.0

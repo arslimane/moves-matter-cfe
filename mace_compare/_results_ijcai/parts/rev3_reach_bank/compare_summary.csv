@@ -1,0 +1,15 @@
+dataset,model,method,seed,n,coverage_pct,mean_distance,mean_sparsity,mean_time_s,mean_plausibility,mean_queries,train_time_s
+bank,forest,grid_increment_reach_exh,0,100,78.0,0.0166,1.0,0.043,0.0762,100.0,0.0
+bank,forest,grid_increment_reach_greedy,0,100,100.0,0.026,1.25,0.154,0.0802,229.1,0.0
+bank,forest,grid_increment_reach_rand,0,100,100.0,0.1276,3.4,0.078,0.1483,96.9,0.0
+bank,forest,grid_increment_reach_rand,1,100,100.0,0.1747,6.26,0.079,0.1499,96.8,0.0
+bank,forest,grid_increment_reach_rand,2,100,100.0,0.1305,3.47,0.079,0.1371,97.0,0.0
+bank,forest,grid_increment_reach_rand,3,100,100.0,0.1417,3.98,0.078,0.1556,96.8,0.0
+bank,forest,grid_increment_reach_rand,4,100,100.0,0.077,1.97,0.078,0.1173,97.2,0.0
+bank,mlp,grid_increment_reach_exh,0,100,100.0,0.0191,1.0,0.017,0.0836,100.0,0.0
+bank,mlp,grid_increment_reach_greedy,0,100,100.0,0.0239,1.03,0.064,0.087,206.9,0.0
+bank,mlp,grid_increment_reach_rand,0,100,100.0,0.049,1.43,0.052,0.1115,96.6,0.0
+bank,mlp,grid_increment_reach_rand,1,100,100.0,0.0809,2.44,0.051,0.1232,95.8,0.0
+bank,mlp,grid_increment_reach_rand,2,100,100.0,0.0598,2.06,0.052,0.1068,96.4,0.0
+bank,mlp,grid_increment_reach_rand,3,100,100.0,0.0591,1.87,0.053,0.1112,97.1,0.0
+bank,mlp,grid_increment_reach_rand,4,100,100.0,0.069,1.77,0.054,0.1148,97.0,0.0

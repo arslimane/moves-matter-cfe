@@ -39,7 +39,7 @@ class RGCFEnv:
                 continue
             pool = base_pool(task, j, value_source, n_grid)
             rel = pool is None
-            for v in (deltas(task, j) if rel else np.unique(np.asarray(pool, dtype=float))):
+            for v in (deltas(task, j, value_source) if rel else np.unique(np.asarray(pool, dtype=float))):
                 self.action_map.append((j, float(v)))
                 self.action_rel.append(rel)
         if not self.action_map:  # degenerate guard

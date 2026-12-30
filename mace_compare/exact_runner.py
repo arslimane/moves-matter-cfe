@@ -172,28 +172,31 @@ def _ocean_server(task):
     return proc
 
 
-def _snap_to_splits(model, x, cf, ints, keep):
+def _snap_to_splits(model, x, cf, ints, keep, tol):
     """Per feature, the point nearest x past the splits OCEAN's cf crossed, as sklearn sees it
-    (it tests float32(v) <= t; OCEAN returns t plus float noise). Features with keep=False stay at x."""
+    (it tests float32(v) <= t; OCEAN returns t plus float noise). Features with keep=False stay at x.
+    tol[j]: OCEAN solves in [-.5, .5]-scaled space, so after unscaling its cf can land up to ~tol short of the
+    split it meant to cross; a split within tol of cf counts as crossed."""
     import numpy as np
     trees = getattr(model, "estimators_", [model])
     out = np.array(x, float)
     x32 = x.astype(np.float32)
     for j in np.where(keep)[0]:
         th = np.unique(np.concatenate([e.tree_.threshold[e.tree_.feature == j] for e in trees]))
+        seen = np.floor(th) + 0.5 if ints[j] else th  # thresholds as OCEAN saw them (ocean_server)
         if cf[j] > x[j]:
-            t = th[(x32[j] <= th) & (th < cf[j])]
+            t = th[(x32[j] <= th) & (seen < cf[j] + tol[j])]
             if len(t):
                 out[j] = np.floor(t.max()) + 1 if ints[j] else float(np.nextafter(np.float32(t.max()), np.float32(np.inf)))
         else:
-            t = th[(cf[j] <= th) & (th < x32[j])]
+            t = th[(cf[j] - tol[j] <= seen) & (th < x32[j])]
             if len(t):
                 t32 = np.float32(t.min())
                 out[j] = np.floor(t.min()) if ints[j] else float(t32 if t32 <= t.min() else np.nextafter(t32, np.float32(-np.inf)))
     return out
 
 
-def _snap_xgb(model, x, cf, ints, keep):
+def _snap_xgb(model, x, cf, ints, keep, tol):
     """XGBoost goes left iff float32(v) < t: per moved feature, the point nearest x past the splits cf crossed."""
     import numpy as np
     booster = model.get_booster()
@@ -203,13 +206,14 @@ def _snap_xgb(model, x, cf, ints, keep):
     out = np.array(x, float)
     for j in np.where(keep)[0]:
         th = np.unique(df.loc[df["Feature"] == names[j], "Split"].astype(np.float32).values)
-        c = cf[j] + 0.5 * ints[j]  # OCEAN saw integer thresholds half a unit lower (ocean_server)
+        seen = np.ceil(th) - 0.5 if ints[j] else th  # thresholds as OCEAN saw them (ocean_server)
+        c = cf[j]
         if cf[j] > x[j]:  # cross upward: need v >= t
-            t = th[(th > np.float32(x[j])) & (th <= np.float32(c) + abs(c) * 1e-6 + 1e-9)]
+            t = th[(th > np.float32(x[j])) & (seen <= c + tol[j])]
             if len(t):
                 out[j] = np.ceil(t.max()) if ints[j] else float(t.max())
         else:  # cross downward: need v < t
-            t = th[(th <= np.float32(x[j])) & (th > np.float32(c) - abs(c) * 1e-6 - 1e-9)]
+            t = th[(th <= np.float32(x[j])) & (seen > c - tol[j])]
             if len(t):
                 out[j] = np.ceil(t.min()) - 1 if ints[j] else float(np.nextafter(np.float32(t.min()), np.float32(-np.inf)))
     return out
@@ -226,23 +230,22 @@ def ocean_solver(task, sid):
     proc.stdin.write(json.dumps({"x": factual.tolist(), "y": target, "max_time": max_time}) + "\n")
     proc.stdin.flush()
     out = json.loads(proc.stdout.readline())
-    if out.get("status") == "FEASIBLE":  # time limit hit before optimality was proven: not exact
+    if out.get("status") in ("FEASIBLE", "UNKNOWN"):  # limit hit before optimality / before any solution
         return None, False, "timeout"
     if out["cf"] is None:
-        return None, False
+        return None, False, "infeasible"
     raw = np.asarray(out["cf"], float)
     ints = np.array([c in task.int_cols for c in task.input_cols])
     rng = np.array([task.upper[c] - task.lower[c] for c in task.input_cols], float)
     moved = raw != factual
+    tol = 1e-5 * np.maximum(rng, 1e-12)  # unscaling noise of OCEAN's answer (see _snap_to_splits)
     # tiny moves are float noise unless the CF needs them (a near-zero-cost crossing of a split at x)
-    if task.model_class == "xgb":
-        cf = task.round_ints(_snap_xgb(task.sklearn_model, factual, raw, ints, moved))
-        return cf, bool(task.predict_row(cf) == target)
+    snap = _snap_xgb if task.model_class == "xgb" else _snap_to_splits
     for keep in (moved & (np.abs(raw - factual) > 1e-6 * np.maximum(rng, 1e-12)), moved):
-        cf = task.round_ints(_snap_to_splits(task.sklearn_model, factual, raw, ints, keep))
+        cf = task.round_ints(snap(task.sklearn_model, factual, raw, ints, keep, tol))
         if task.predict_row(cf) == target:
             return cf, True
-    return cf, False
+    return cf, False, "rounding"
 
 
 ocean_solver.prepare = _ocean_server  # server start + CP model build happen before the first clock

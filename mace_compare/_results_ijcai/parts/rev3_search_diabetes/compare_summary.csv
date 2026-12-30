@@ -1,0 +1,13 @@
+dataset,model,method,seed,n,coverage_pct,mean_distance,mean_sparsity,mean_time_s,mean_plausibility,mean_queries,train_time_s
+diabetes,forest,our,0,100,100.0,0.031,1.33,0.41,0.0733,1009.6,0.0
+diabetes,forest,our_q,0,100,100.0,0.0316,1.36,0.093,0.0738,150.9,0.0
+diabetes,mlp,our,0,100,100.0,0.0263,1.0,0.117,0.0766,956.6,0.0
+diabetes,mlp,our_q,0,100,100.0,0.0263,1.0,0.017,0.0766,100.6,0.0
+diabetes,mlp64,our,0,100,100.0,0.0255,1.01,0.111,0.076,956.9,0.0
+diabetes,mlp64,our_q,0,100,100.0,0.0255,1.01,0.017,0.076,102.3,0.0
+diabetes,rf100,our,0,100,100.0,0.0382,1.38,2.13,0.0685,1056.9,0.0
+diabetes,rf100,our_q,0,100,100.0,0.0389,1.41,0.408,0.0687,151.3,0.0
+diabetes,tree,our,0,100,100.0,0.0078,1.0,0.069,0.0707,871.2,0.0
+diabetes,tree,our_q,0,100,100.0,0.0097,1.0,0.011,0.0711,93.2,0.0
+diabetes,xgb,our,0,100,100.0,0.0283,1.36,0.384,0.0675,1021.9,0.0
+diabetes,xgb,our_q,0,100,100.0,0.0297,1.39,0.079,0.0675,155.2,0.0
