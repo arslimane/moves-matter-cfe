@@ -18,11 +18,12 @@ def observed_grid(pool, n_grid):
 
 class RGCF:
     def __init__(self, task, w_valid=1.0, w_prox=0.30, w_spars=0.20,
-                 w_plaus=0.20, max_iters=200, n_grid=9, seed=0, value_source=None):
+                 w_plaus=0.20, max_iters=200, n_grid=9, seed=0, value_source=None, both_stages=False):
         self.task = task
         # None = RGCF-Search as reported (scan: all observed values, fallback: quantile grid);
         # a source name from value_sources.SOURCES sets both pools (ablation grid)
         self.value_source = value_source
+        self.both_stages = both_stages  # also run the multi-edit stage when a single edit flips; keep the closer
         self.w_valid, self.w_prox, self.w_spars = w_valid, w_prox, w_spars
         self.w_plaus = w_plaus
         if os.environ.get("RGCF_WEIGHTS"):  # weight-sensitivity sweep: "wv,wp,ws,wl"
@@ -179,7 +180,7 @@ class RGCF:
 
         # 1) closest single-feature counterfactual (keeps sparsity = 1)
         cf1 = self._best_single_feature(factual, target)
-        if cf1 is not None:
+        if cf1 is not None and not self.both_stages:
             return cf1, True, time.perf_counter() - t0
 
         # 2) fallback: reward-guided greedy over the full grid (preserves coverage)
@@ -187,6 +188,9 @@ class RGCF:
         if found:
             cur = self._sparsify(factual, cur, target)
             cur = self._refine(factual, cur, target)
+            found = self.task.predict_row(cur) == target
+        if cf1 is not None and (not found or self.task.mace_distance(factual, cf1) <= self.task.mace_distance(factual, cur)):
+            cur, found = cf1, True
         elapsed = time.perf_counter() - t0
         return (cur if found else None), found, elapsed
 

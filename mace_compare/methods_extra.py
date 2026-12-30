@@ -96,7 +96,7 @@ def run_dice(task, total_CFs=1, method="random"):
     return _rows(task, "dice" if method == "random" else f"dice_{method}", results)
 
 
-def run_nice(task, optimization="sparsity"):
+def run_nice(task, optimization="sparsity", refine=False):
     """NICE (Brughmans et al.): copy values from the nearest unlike training instance,
     greedily, optimizing `optimization` (sparsity: its default; proximity). Black-box: only predict_proba is used."""
     from nice import NICE
@@ -106,6 +106,9 @@ def run_nice(task, optimization="sparsity"):
     explainer = NICE(predict_fn=task.black_box.predict_proba,
                      X_train=task.train_frame[cols].values.astype(float), cat_feat=cat, num_feat=num,
                      y_train=task.train_labels, optimization=optimization, justified_cf=True)
+    if refine:  # NICE + our Sparsify/Refine, the same post-processing the RGCF+R policies get
+        from our_method import RGCF
+        rgcf = RGCF(task, n_grid=getattr(task, "n_grid", 9))
     results = []
     for sid in range(len(task.factuals)):
         factual = task.factuals.iloc[sid][cols].values.astype(float)
@@ -113,13 +116,18 @@ def run_nice(task, optimization="sparsity"):
         t0 = time.perf_counter()
         try:
             cf = np.asarray(explainer.explain(factual.reshape(1, -1)), dtype=float).reshape(-1)
-            secs, q = time.perf_counter() - t0, task.black_box.rows
             cf = task.round_ints(cf)
-            found = task.predict_row(cf) != task.predict_row(factual)
+            orig = task.round_ints(factual)
+            target = 1 - task.predict_row(orig)
+            found = task.predict_row(cf) == target
+            if refine and found:
+                cf = rgcf.refine_cf(orig, cf, target)
+            secs, q = time.perf_counter() - t0, task.black_box.rows
             results.append((found, cf if found else None, secs, q))
         except Exception:
             results.append((False, None, time.perf_counter() - t0, task.black_box.rows))
-    return _rows(task, "nice" if optimization == "sparsity" else f"nice_{optimization[:4]}", results)
+    name = "nice" if optimization == "sparsity" else f"nice_{optimization[:4]}"
+    return _rows(task, name + ("_r" if refine else ""), results)
 
 
 CFRL_TRAIN_STEPS = 20000  # alibi default is 1e5; capped to the RL budget (see ledger ruling)

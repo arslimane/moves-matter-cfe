@@ -49,3 +49,11 @@ def test_query_cd_excludes_methods_without_query_counts():
     df = pd.DataFrame(dict(method=["mace", "our", "nice", "ocean"], queries=[np.nan, 5, 3, np.nan]))
     assert "mace" not in cd_methods(df, "queries") and "ocean" not in cd_methods(df, "queries")
     assert "mace" in cd_methods(df, "distance")
+
+
+def test_additive_regret_finite_at_zero_optimum():
+    from stats import additive_regret
+    df = pd.DataFrame({"dataset": ["a"] * 3, "model": ["m"] * 3, "sample": [0] * 3,
+                       "method": ["ocean", "our", "nice"], "found": [1, 1, 0], "distance": [0.0, 0.02, 0.5]})
+    r = additive_regret(df)
+    assert r.iloc[1] == 0.02 and np.isnan(r.iloc[2])

@@ -23,13 +23,21 @@ def common_solved(df, methods):
     return d.set_index(CELL).loc[lambda x: x.index.isin(keep)].reset_index()
 
 
-def regret(df):
-    """distance / d_exact, d_exact = best found distance of MACE or OCEAN on the same sample; NaN otherwise."""
+def exact_distance(df):
+    """Per row: best found distance of MACE or OCEAN on the same sample; NaN otherwise."""
     base = df["method"].astype(str).str.split("@").str[0]
     ex = df[base.isin(EXACT) & df["found"].astype(bool)]
-    d_exact = ex.groupby(CELL)["distance"].min().rename("d_exact")
-    d = df.join(d_exact, on=CELL)
-    return (d["distance"].where(d["found"].astype(bool)) / d["d_exact"]).rename("regret")
+    return df.join(ex.groupby(CELL)["distance"].min().rename("d_exact"), on=CELL)["d_exact"]
+
+
+def regret(df):
+    """distance / d_exact, d_exact = best found distance of MACE or OCEAN on the same sample; NaN otherwise."""
+    return (df["distance"].where(df["found"].astype(bool)) / exact_distance(df)).rename("regret")
+
+
+def additive_regret(df):
+    """distance - d_exact: finite even when the exact optimum is ~0 (factual on the decision boundary)."""
+    return (df["distance"].where(df["found"].astype(bool)) - exact_distance(df)).rename("add_regret")
 
 
 def break_even(train_s, gen_s, base_gen_s):

@@ -1,0 +1,15 @@
+dataset,model,method,seed,n,coverage_pct,mean_distance,mean_sparsity,mean_time_s,mean_plausibility,mean_queries,train_time_s
+adult,forest,grid_uniform_full_exh,0,100,100.0,0.0045,1.0,0.188,0.0381,385.3,0.0
+adult,forest,grid_uniform_full_greedy,0,100,100.0,0.0245,1.02,0.907,0.04,882.1,0.0
+adult,forest,grid_uniform_full_rand,0,100,100.0,0.0161,1.19,2.111,0.0451,345.7,0.0
+adult,forest,grid_uniform_full_rand,1,100,100.0,0.0149,1.17,2.033,0.0452,352.3,0.0
+adult,forest,grid_uniform_full_rand,2,100,100.0,0.0155,1.05,2.177,0.0454,361.2,0.0
+adult,forest,grid_uniform_full_rand,3,100,100.0,0.007,1.0,2.157,0.0394,350.0,0.0
+adult,forest,grid_uniform_full_rand,4,100,100.0,0.0143,1.01,2.092,0.0443,345.9,0.0
+adult,mlp,grid_uniform_full_exh,0,100,98.0,0.0063,1.0,0.053,0.0387,385.3,0.0
+adult,mlp,grid_uniform_full_greedy,0,100,100.0,0.0304,1.1,0.399,0.0432,972.1,0.0
+adult,mlp,grid_uniform_full_rand,0,100,100.0,0.0351,1.55,1.807,0.0576,373.6,0.0
+adult,mlp,grid_uniform_full_rand,1,100,100.0,0.0252,1.13,1.828,0.0521,372.9,0.0
+adult,mlp,grid_uniform_full_rand,2,100,100.0,0.0293,1.25,1.981,0.0562,375.9,0.0
+adult,mlp,grid_uniform_full_rand,3,100,100.0,0.0138,1.17,1.92,0.0423,374.7,0.0
+adult,mlp,grid_uniform_full_rand,4,100,100.0,0.037,1.74,2.006,0.0568,374.2,0.0

@@ -1,0 +1,15 @@
+dataset,model,method,seed,n,coverage_pct,mean_distance,mean_sparsity,mean_time_s,mean_plausibility,mean_queries,train_time_s
+heloc,forest,grid_uniform_full_exh,0,100,80.0,0.0055,1.0,0.656,0.0502,1808.6,0.0
+heloc,forest,grid_uniform_full_greedy,0,100,100.0,0.0112,1.54,10.791,0.0507,8745.0,0.0
+heloc,forest,grid_uniform_full_rand,0,100,100.0,0.0154,1.66,10.671,0.057,1791.4,0.0
+heloc,forest,grid_uniform_full_rand,1,100,100.0,0.0153,1.74,9.793,0.0572,1791.8,0.0
+heloc,forest,grid_uniform_full_rand,2,100,100.0,0.0165,1.66,10.852,0.0581,1792.3,0.0
+heloc,forest,grid_uniform_full_rand,3,100,100.0,0.0156,1.89,9.698,0.0569,1792.3,0.0
+heloc,forest,grid_uniform_full_rand,4,100,100.0,0.0161,1.71,9.78,0.0578,1792.0,0.0
+heloc,mlp,grid_uniform_full_exh,0,100,100.0,0.0071,1.0,0.411,0.0559,1808.7,0.0
+heloc,mlp,grid_uniform_full_greedy,0,100,100.0,0.0132,1.43,3.23,0.0536,8199.4,0.0
+heloc,mlp,grid_uniform_full_rand,0,100,100.0,0.0178,1.9,9.312,0.0612,1803.7,0.0
+heloc,mlp,grid_uniform_full_rand,1,100,100.0,0.0184,1.59,9.077,0.0645,1803.8,0.0
+heloc,mlp,grid_uniform_full_rand,2,100,100.0,0.0122,1.11,8.964,0.0599,1801.1,0.0
+heloc,mlp,grid_uniform_full_rand,3,100,100.0,0.014,1.26,8.954,0.0615,1805.2,0.0
+heloc,mlp,grid_uniform_full_rand,4,100,100.0,0.0192,1.44,9.649,0.0648,1802.2,0.0

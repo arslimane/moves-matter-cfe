@@ -153,12 +153,17 @@ def _ocean_server(task):
         raise RuntimeError(f"OCEAN env missing: {OCEAN_PY} (uv venv .venv-ocean --python 3.12)")
     tmp = tempfile.mkdtemp(prefix="ocean_")
     model_path, csv_path = os.path.join(tmp, "model.joblib"), os.path.join(tmp, "train.csv")
-    joblib.dump(task.sklearn_model, model_path)
+    is_xgb = task.model_class == "xgb"
+    if is_xgb:  # the OCEAN venv has another xgboost: hand over the portable JSON dump
+        model_path = os.path.join(tmp, "model.json")
+        task.sklearn_model.get_booster().save_model(model_path)
+    else:
+        joblib.dump(task.sklearn_model, model_path)
     _ocean_train_csv(task, csv_path)
     server = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ocean_server.py")
     proc = subprocess.Popen([OCEAN_PY, server], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                             stderr=subprocess.DEVNULL, text=True)
-    proc.stdin.write(json.dumps({"init": {"model": model_path, "train_csv": csv_path,
+    proc.stdin.write(json.dumps({"init": {"model": model_path, "train_csv": csv_path, "xgb": is_xgb, "ints": [c for c in task.input_cols if c in task.int_cols],
                                           "parent_pid": os.getpid()}}) + "\n")
     proc.stdin.flush()
     if proc.stdout.readline().strip() != "ready":
@@ -188,6 +193,28 @@ def _snap_to_splits(model, x, cf, ints, keep):
     return out
 
 
+def _snap_xgb(model, x, cf, ints, keep):
+    """XGBoost goes left iff float32(v) < t: per moved feature, the point nearest x past the splits cf crossed."""
+    import numpy as np
+    booster = model.get_booster()
+    names = booster.feature_names or [f"f{j}" for j in range(len(x))]  # trees name features as trained
+    df = booster.trees_to_dataframe()
+    df = df[df["Feature"] != "Leaf"]
+    out = np.array(x, float)
+    for j in np.where(keep)[0]:
+        th = np.unique(df.loc[df["Feature"] == names[j], "Split"].astype(np.float32).values)
+        c = cf[j] + 0.5 * ints[j]  # OCEAN saw integer thresholds half a unit lower (ocean_server)
+        if cf[j] > x[j]:  # cross upward: need v >= t
+            t = th[(th > np.float32(x[j])) & (th <= np.float32(c) + abs(c) * 1e-6 + 1e-9)]
+            if len(t):
+                out[j] = np.ceil(t.max()) if ints[j] else float(t.max())
+        else:  # cross downward: need v < t
+            t = th[(th <= np.float32(x[j])) & (th > np.float32(c) - abs(c) * 1e-6 - 1e-9)]
+            if len(t):
+                out[j] = np.ceil(t.min()) - 1 if ints[j] else float(np.nextafter(np.float32(t.min()), np.float32(-np.inf)))
+    return out
+
+
 def ocean_solver(task, sid):
     """Exact OCEAN (CP-SAT backend, free) counterfactual for factual `sid` of `task`."""
     import json
@@ -208,6 +235,9 @@ def ocean_solver(task, sid):
     rng = np.array([task.upper[c] - task.lower[c] for c in task.input_cols], float)
     moved = raw != factual
     # tiny moves are float noise unless the CF needs them (a near-zero-cost crossing of a split at x)
+    if task.model_class == "xgb":
+        cf = task.round_ints(_snap_xgb(task.sklearn_model, factual, raw, ints, moved))
+        return cf, bool(task.predict_row(cf) == target)
     for keep in (moved & (np.abs(raw - factual) > 1e-6 * np.maximum(rng, 1e-12)), moved):
         cf = task.round_ints(_snap_to_splits(task.sklearn_model, factual, raw, ints, keep))
         if task.predict_row(cf) == target:

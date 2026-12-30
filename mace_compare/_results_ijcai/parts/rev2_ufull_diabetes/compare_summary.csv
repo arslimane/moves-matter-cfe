@@ -1,0 +1,15 @@
+dataset,model,method,seed,n,coverage_pct,mean_distance,mean_sparsity,mean_time_s,mean_plausibility,mean_queries,train_time_s
+diabetes,forest,grid_uniform_full_exh,0,100,70.0,0.0203,1.0,0.471,0.0715,1063.0,0.0
+diabetes,forest,grid_uniform_full_greedy,0,100,100.0,0.044,1.41,2.126,0.0732,3083.1,0.0
+diabetes,forest,grid_uniform_full_rand,0,100,100.0,0.0458,1.74,0.945,0.0792,1041.5,0.0
+diabetes,forest,grid_uniform_full_rand,1,100,100.0,0.0422,1.62,0.95,0.0768,1037.4,0.0
+diabetes,forest,grid_uniform_full_rand,2,100,100.0,0.0429,1.73,0.945,0.0733,1034.2,0.0
+diabetes,forest,grid_uniform_full_rand,3,100,100.0,0.0429,1.67,1.025,0.0775,1040.9,0.0
+diabetes,forest,grid_uniform_full_rand,4,100,100.0,0.0393,1.67,1.504,0.0749,1024.6,0.0
+diabetes,mlp,grid_uniform_full_exh,0,100,100.0,0.0266,1.0,0.123,0.0764,1062.8,0.0
+diabetes,mlp,grid_uniform_full_greedy,0,100,100.0,0.0452,1.15,0.715,0.075,2511.4,0.0
+diabetes,mlp,grid_uniform_full_rand,0,100,100.0,0.0293,1.15,1.079,0.077,1021.4,0.0
+diabetes,mlp,grid_uniform_full_rand,1,100,100.0,0.0299,1.12,0.707,0.0801,1011.3,0.0
+diabetes,mlp,grid_uniform_full_rand,2,100,100.0,0.03,1.13,0.944,0.0789,1019.5,0.0
+diabetes,mlp,grid_uniform_full_rand,3,100,100.0,0.0304,1.17,0.829,0.0766,1026.1,0.0
+diabetes,mlp,grid_uniform_full_rand,4,100,100.0,0.0288,1.1,0.631,0.0766,1007.2,0.0

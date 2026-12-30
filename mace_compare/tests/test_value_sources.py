@@ -3,7 +3,7 @@ import pytest
 
 from value_sources import SOURCES, value_pool
 
-GRID = ["uniform", "quantile", "all", "increment", "hybrid"]
+GRID = ["uniform", "quantile", "all", "increment", "hybrid", "uniform_full"]
 
 
 def _f(task, sid=0):

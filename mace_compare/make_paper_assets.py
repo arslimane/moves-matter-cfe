@@ -12,22 +12,28 @@ import numpy as np
 import pandas as pd
 
 import stats
+import scipy.stats as ss
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TREES = ["tree", "forest", "rf100", "xgb"]
 MLPS = ["mlp", "mlp64"]
 POLICIES = ["ppo", "a2c", "dqn", "ddqn", "grpo"]
-MAIN = (["mace", "ocean", "our", "our_q"] + [f"rgcfrl_{p}_r" for p in POLICIES]
-        + ["nice", "nice_prox", "dice", "dice_genetic", "certifai", "cfrl"] + POLICIES)
+MAIN = (["mace", "ocean", "our", "our_q", "our_both"] + [f"rgcfrl_{p}_r" for p in POLICIES]
+        + ["nice", "nice_prox", "nice_r", "nice_prox_r", "dice", "dice_genetic", "certifai", "cfrl"] + POLICIES
+        + [f"{p}_gr" for p in POLICIES])
 NAMES = {"our": "RGCF-Search", "mace": "MACE", "ocean": "OCEAN", "nice": "NICE", "dice": "DiCE",
          "dice_genetic": "DiCE-gen", "certifai": "CERTIFAI", "cfrl": "CFRL",
-         "our_q": "RGCF-Search (9-q)", "nice_prox": "NICE (prox.)"}
+         "our_q": "RGCF-Search (9-q)", "nice_prox": "NICE (prox.)", "our_both": "RGCF-Search (both)",
+         "nice_r": "NICE+R", "nice_prox_r": "NICE (prox.)+R"}
+NAMES.update({f"{p}_gr": f"{p.upper()}+R" for p in POLICIES})
 NAMES.update({p: p.upper() for p in POLICIES})
 NAMES.update({f"rgcfrl_{p}": f"RGCF-{p.upper()}" for p in POLICIES})
 NAMES.update({f"rgcfrl_{p}_r": f"RGCF-{p.upper()}+R" for p in POLICIES})
 FAMILY = {"mace": "Exact", "ocean": "Exact", "our": "RGCF-Search", "nice": "Heuristic", "dice": "Heuristic",
           "dice_genetic": "Heuristic", "certifai": "Heuristic", "cfrl": "Learned (CFRL)",
-          "our_q": "RGCF-Search", "nice_prox": "Heuristic"}
+          "our_q": "RGCF-Search", "nice_prox": "Heuristic", "our_both": "RGCF-Search",
+          "nice_r": "Heuristic", "nice_prox_r": "Heuristic"}
+FAMILY.update({f"{p}_gr": "Generic-action RL" for p in POLICIES})
 FAMILY.update({p: "Generic-action RL" for p in POLICIES})
 FAMILY.update({f"rgcfrl_{p}_r": "RGCF-RL+R" for p in POLICIES})
 # dataviz reference palette, categorical slots 1-6 in fixed order (validated light mode; slot 7 for OCEAN in scaling);
@@ -76,7 +82,8 @@ def load(results):
     df = pd.read_csv(p, keep_default_na=False, na_values=[""]) if os.path.exists(p) else pd.DataFrame(
         columns=stats.CELL + ["method", "seed", "found", "distance", "status"])
     df["found"] = df["found"].astype(float)
-    return df
+    gr = df[df["method"].astype(str).str.match(r"^(ppo|a2c|dqn|ddqn|grpo)_r@genr$")]  # refined generic policies
+    return pd.concat([df, gr.assign(method=gr["method"].str.replace("_r@genr", "_gr", regex=False))], ignore_index=True)
 
 
 def scope(df, models, methods=None, tagged=False):
@@ -110,6 +117,11 @@ def with_common(d, m, ref="our"):
 # ---------------------------------------------------------------- tables
 def results_table(df, models, path, tag):
     d = scope(df, models, MAIN)
+    n_f = d[d["method"] == "our"].groupby(stats.CELL[:-1] if stats.CELL[-1] == "sample" else ["dataset", "model"])["sample"].nunique()
+    short = n_f[n_f < 100]
+    num(f"{tag}nfactmin", str(int(short.min())) if len(short) else "100")
+    num(f"{tag}nfactmax", str(int(short.max())) if len(short) else "100")
+    num(f"{tag}nfacttotal", str(int(n_f.sum())))
     methods = [m for m in MAIN if m in set(d["method"])]
     pairs = [(m, "our") for m in methods if m != "our"] + [("our", "mace")] * ("mace" in methods)
     sig = stats.wilcoxon_holm(d, pairs) if len(methods) > 1 else pd.DataFrame(columns=["a", "b", "p_holm"])
@@ -128,9 +140,14 @@ def results_table(df, models, path, tag):
         num(f"{tag}SvsX{ex}meanS", x["s"].mean(), 4)
         num(f"{tag}SvsX{ex}meanX", x["e"].mean(), 4)
         tol = 1e-3  # MACE's epsilon: differences below it are ties
+        dt = diff.where(diff.abs() > tol, 0.0)
+        p_tol = ss.wilcoxon(dt[dt != 0]).pvalue if (dt != 0).sum() > 0 else 1.0
+        num(f"{tag}pSvsX{ex}tol", r"<10^{-4}" if p_tol < 1e-4 else f"={p_tol:.3f}")
         num(f"{tag}SvsX{ex}closertol", float((diff < -tol).mean() * 100), 0)
         num(f"{tag}SvsX{ex}fartol", float((diff > tol).mean() * 100), 0)
-    for a, b, key in (("our_q", "rgcfrl_ppo_r", "QvsPPO"), ("our_q", "our", "QvsS"), ("nice_prox", "our", "NPvsS")):
+    for a, b, key in (("our_q", "rgcfrl_ppo_r", "QvsPPO"), ("our_q", "our", "QvsS"), ("nice_prox", "our", "NPvsS"),
+                      ("our_both", "our", "BvsS"), ("nice_prox_r", "rgcfrl_ppo_r", "NPRvsPPO"),
+                      ("nice_prox_r", "our", "NPRvsS"), ("ppo_gr", "rgcfrl_ppo_r", "GRvsPPO")):
         if a in methods and b in methods:
             x = pd.concat([sm[sm["method"] == a].set_index(stats.CELL)["distance"],
                            sm[sm["method"] == b].set_index(stats.CELL)["distance"]], axis=1, keys=["a", "b"], join="inner").dropna()
@@ -147,6 +164,11 @@ def results_table(df, models, path, tag):
             num(f"{tag}cov{ex}{mdl}", float(de[de["model"] == mdl]["found"].mean() * 100), 0)
         if ex == "ocean":
             num(f"{tag}oceanfail", str(int((de["status"] == "fail").sum())))
+            num(f"{tag}oceantimeout", str(int((de["status"] == "timeout").sum())))
+            for mdl in sorted(set(de["model"])):
+                dd = de[de["model"] == mdl]
+                num(f"{tag}oceanfail{mdl}", str(int((dd["status"] == "fail").sum())))
+                num(f"{tag}oceantimeout{mdl}", str(int((dd["status"] == "timeout").sum())))
             num(f"{tag}oceanruns", str(int(len(de))))
     rows = []
     for m in methods:
@@ -168,22 +190,21 @@ def results_table(df, models, path, tag):
 
 def regret_table(df, path):
     d = scope(df, TREES + MLPS)
-    d = d.assign(regret=stats.regret(d))
+    d = d.assign(regret=stats.regret(d), add=stats.additive_regret(d))
     rows = []
     for m in [m for m in MAIN if m not in stats.EXACT and m in set(d["method"])]:
         r = stats.seed_mean(d[d["method"] == m])["regret"].dropna()
-        rows.append([name(m), fmt(r.median()), fmt(r.mean()), fmt(float((r <= 1.05).mean() * 100) if len(r) else np.nan, 1), len(r)])
+        a = stats.seed_mean(d[d["method"] == m])["add"].dropna()  # additive regret dist - dist*
+        rows.append([name(m), fmt(r.median()), fmt(a.mean(), 4), fmt(float((r <= 1.05).mean() * 100) if len(r) else np.nan, 1), len(r)])
         num(f"regretmed{name(m)}", r.median() if len(r) else np.nan)
         num(f"regretbelow{name(m)}", float((r < 0.999).mean() * 100) if len(r) else np.nan, 1)
         num(f"regretwithin{name(m)}", float((r <= 1.05).mean() * 100) if len(r) else np.nan, 1)
-        dm = d[d["method"] == m].assign(add=lambda x: x["distance"] - x["distance"] / x["regret"])
-        a = stats.seed_mean(dm)["add"].dropna()  # additive regret dist - dist*
         num(f"regretaddmed{name(m)}", a.median() if len(a) else np.nan, 4)
         num(f"regretaddmean{name(m)}", a.mean() if len(a) else np.nan, 4)
     ex = d[d["method"].isin(stats.EXACT) & (d["found"] > 0)].groupby(stats.CELL).size()
     allcells = d.groupby(stats.CELL).size()
     num("regretNA", str(int(len(allcells) - len(ex))))
-    tabular(path, ["Method", "Median regret", "Mean regret", "$\\le$1.05 (\\%)", "$n$"], rows)
+    tabular(path, ["Method", "Med. ratio", "Mean $\\Delta$", "$\\le$1.05 (\\%)", "$n$"], rows)
 
 
 def breakeven_table(df, path):
@@ -225,7 +246,9 @@ def plaus_table(df, path):
 def ablation_table(df, path):
     d = scope(df, ["forest", "mlp"], tagged=True)
     rows = []
-    for src in ["uniform", "quantile", "all", "increment", "hybrid"]:
+    label = {"uniform": "uniform (9)", "uniform_full": "uniform ($|O_j|$)", "quantile": "quantile (9)",
+             "all": "all observed", "increment": "increment", "hybrid": "hybrid"}
+    for src in ["uniform", "uniform_full", "quantile", "all", "increment", "hybrid"]:
         cells = []
         for opt in ["exh", "greedy", "rand"]:
             dm = d[d["method"] == f"grid_{src}_{opt}"]
@@ -233,7 +256,7 @@ def ablation_table(df, path):
         ppo = d[d["method"] == f"rgcfrl_ppo_r@src={src}"]
         cells.append(f"{fmt(per_seed(ppo, 'distance')[0])} / {fmt(per_seed(ppo.assign(found=ppo['found'] * 100), 'found', False)[0], 0)}"
                      if not ppo.empty else "n/a")
-        rows.append([src] + cells)
+        rows.append([label[src]] + cells)
     tabular(path, ["Value source", "Exhaustive", "Greedy", "Random", "PPO+R"], rows)
     # raw RL vs +R vs generic twin (refinement ablation)
     d2 = scope(df, TREES + MLPS, tagged=True)
@@ -426,7 +449,7 @@ def scaling_fig(df, path):
 
 def cd_methods(df, metric):
     """Methods in the CD diagram; exact solvers have no query count, so they sit out the queries one."""
-    cands = ["mace", "our", "rgcfrl_ppo_r", "rgcfrl_dqn_r", "nice", "dice", "ppo"]
+    cands = ["mace", "ocean", "our", "rgcfrl_ppo_r", "rgcfrl_dqn_r", "nice", "dice", "ppo"]
     if metric == "queries":
         cands = [m for m in cands if m not in stats.EXACT]
     return [m for m in cands if m in set(df["method"])]
@@ -479,6 +502,12 @@ def cd_fig(df, metric, path):
         ax.text(1 + cd + 0.1, 1.3, f"CD = {cd:.2f}", ha="left", va="center", fontsize=6)
         num(f"cd{metric}", cd, 2)
         num(f"cdk{metric}", str(k))
+        if "our" in ranks and "rgcfrl_ppo_r" in ranks:
+            gap = abs(ranks["our"] - ranks["rgcfrl_ppo_r"])
+            num(f"cdgapSPPO{metric}", gap, 2)
+            num(f"cdsigSPPO{metric}", "significant" if gap > cd else "not significant")
+        for m_, r_ in ranks.items():
+            num(f"cdrank{metric}{name(m_)}", r_, 2)
         cs = stats.common_solved(d, methods)
         num(f"cdN{metric}", str(len(cs.groupby(["dataset", "model", "method"])[metric].mean().unstack("method")[list(methods)].dropna())))
         num(f"friedmanp{metric}", r"<10^{-4}" if p < 1e-4 else f"={p:.3f}")

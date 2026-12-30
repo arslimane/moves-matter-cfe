@@ -51,6 +51,21 @@ def _init(cfg):
     span = np.where(hi > lo, hi - lo, 1.0)
     slope = np.where(hi > lo, (phi - plo) / span, 1.0)
     icpt = np.where(hi > lo, plo - slope * lo, 0.0)  # constant column: OCEAN scales it to NaN; keep raw
+    if cfg.get("xgb"):  # XGBoost: rescale the split thresholds of internal nodes in the JSON dump
+        import xgboost as xgb
+        js = json.load(open(cfg["model"]))
+        ints = np.isin(raw.columns, cfg.get("ints", [])).astype(float)
+        js["learner"]["feature_names"] = list(raw.columns)  # trained on arrays: OCEAN maps splits by name
+        js["learner"]["feature_types"] = ["float"] * len(raw.columns)
+        for t in js["learner"]["gradient_booster"]["model"]["trees"]:
+            for n, (f, left) in enumerate(zip(t["split_indices"], t["left_children"])):
+                if left != -1:
+                    # XGBoost sends v == t right ("<" fails); on integer features a half-unit nudge below keeps
+                    # ties right whatever OCEAN's tie rule, and no integer lies in between
+                    t["split_conditions"][n] = float(slope[f] * (t["split_conditions"][n] - 0.5 * ints[f]) + icpt[f])
+        model = xgb.Booster()
+        model.load_model(bytearray(json.dumps(js), "utf-8"))
+        return ConstraintProgrammingExplainer(model, mapper=mapper), slope, icpt, hi <= lo
     model = copy.deepcopy(_as_forest(joblib.load(cfg["model"])))
     for est in model.estimators_:
         t = est.tree_

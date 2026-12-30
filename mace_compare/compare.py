@@ -56,7 +56,7 @@ def run_exact_method(task, method):
     cols = task.input_cols
     facts = [task.factuals.iloc[sid][cols].values.astype(float) for sid in range(len(task.factuals))]
     tree_model = task.model_class in {"tree", "forest", "rf100"} or task.model_class.startswith("rf:")
-    if (method == "mace" and not getattr(task, "mace_ok", True)) or (method == "ocean" and not tree_model):
+    if (method == "mace" and not getattr(task, "mace_ok", True)) or (method == "ocean" and not (tree_model or task.model_class == "xgb")):
         return [build_row(task, method, sid, f, None, False, 0.0, queries=np.nan, status="unsupported")
                 for sid, f in enumerate(facts)]
     from exact_runner import run_exact
@@ -114,6 +114,9 @@ DRIVERS = {"our": lambda task, seed=0: run_our(task),
            "nice": lambda task, seed=0: __import__("methods_extra").run_nice(task),
            "nice_prox": lambda task, seed=0: __import__("methods_extra").run_nice(task, "proximity"),
            "our_q": lambda task, seed=0: run_our_q(task),
+    "our_both": lambda task, seed=0: evaluate(task, "our_both", RGCF(task, n_grid=getattr(task, "n_grid", 9), both_stages=True).generate),
+    "nice_r": lambda task, seed=0: __import__("methods_extra").run_nice(task, "sparsity", refine=True),
+    "nice_prox_r": lambda task, seed=0: __import__("methods_extra").run_nice(task, "proximity", refine=True),
            "ocean": lambda task, seed=0: run_exact_method(task, "ocean"),
            "cfrl": lambda task, seed=0: __import__("methods_extra").run_cfrl(task, seed=seed),
            "ppo": _rl("ppo", RL_TIMESTEPS), "a2c": _rl("a2c", RL_TIMESTEPS),
@@ -141,7 +144,7 @@ def _grid(source, opt):
     return driver
 
 
-for _src in ("uniform", "quantile", "all", "increment", "hybrid"):
+for _src in ("uniform", "quantile", "all", "increment", "hybrid", "uniform_full"):
     for _opt in ("exh", "greedy", "rand"):
         DRIVERS[f"grid_{_src}_{_opt}"] = _grid(_src, _opt)
 
@@ -149,7 +152,7 @@ for _src in ("uniform", "quantile", "all", "increment", "hybrid"):
 SEEDED = {"ppo", "a2c", "dqn", "ddqn", "grpo",
           "rgcfrl_ppo", "rgcfrl_a2c", "rgcfrl_dqn", "rgcfrl_ddqn", "rgcfrl_grpo"}
 SEEDED |= {"cfrl"}
-SEEDED |= {f"grid_{s}_rand" for s in ("uniform", "quantile", "all", "increment", "hybrid")}
+SEEDED |= {f"grid_{s}_rand" for s in ("uniform", "quantile", "all", "increment", "hybrid", "uniform_full")}
 KEY = ["dataset", "model", "method", "seed", "sample"]
 
 

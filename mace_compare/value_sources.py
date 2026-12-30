@@ -3,13 +3,13 @@
 Sources: "uniform" (grid over [lower, upper]), "quantile" (observed order statistics),
 "all" (every observed training value), "increment" (factual +/- range-scaled steps;
 +/-1..3 for integer features), "hybrid" (observed values for integer features,
-increments for continuous ones). Observed values come from the training split only."""
+increments for continuous ones), "uniform_full" (uniform grid with as many points as observed values). Observed values come from the training split only."""
 
 import numpy as np
 
 from our_method import observed_grid
 
-SOURCES = ("uniform", "quantile", "all", "increment", "hybrid")
+SOURCES = ("uniform", "quantile", "all", "increment", "hybrid", "uniform_full")
 
 
 def observed(task, j):
@@ -28,6 +28,9 @@ def base_pool(task, j, source, n_grid=9):
     c = task.input_cols[j]
     if source == "uniform":
         v = np.linspace(task.lower[c], task.upper[c], n_grid)
+        return np.unique(np.round(v)) if c in task.int_cols else v
+    if source == "uniform_full":  # control for pool size: a uniform grid as large as the observed pool
+        v = np.linspace(task.lower[c], task.upper[c], len(observed(task, j)))
         return np.unique(np.round(v)) if c in task.int_cols else v
     if source == "quantile":
         return observed_grid(observed(task, j), n_grid)
