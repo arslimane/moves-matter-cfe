@@ -167,7 +167,7 @@ def results_table(df, models, path, tag):
             num(f"{tag}cov{ex}{mdl}", float(de[de["model"] == mdl]["found"].mean() * 100), 0)
         if ex == "ocean":
             # "fail": older runs, cause not recorded; "rounding" / "infeasible": recorded since 2026-12-30
-            for st, key in (("fail", "fail"), ("timeout", "timeout"), ("rounding", "rounding"), ("infeasible", "infeasible")):
+            for st, key in (("fail", "fail"), ("timeout", "timeout"), ("rounding", "rounding"), ("infeasible", "infeasible"), ("incumbent", "incumbent")):
                 num(f"{tag}ocean{key}", str(int((de["status"] == st).sum())))
                 for mdl in sorted(set(de["model"])):
                     num(f"{tag}ocean{key}{mdl}", str(int((de[de["model"] == mdl]["status"] == st).sum())))
@@ -209,14 +209,18 @@ def regret_table(df, path):
     tabular(path, ["Method", "Med. ratio", "Mean $\\Delta$", "$\\le$1.05 (\\%)", "$n$"], rows)
     # per dataset: pooled medians hide where the gap to the exact answer is
     ms = [m for m in ("our", "rgcfrl_ppo_r", "nice_prox_r") if m in set(d["method"])]
-    rows = []
+    rows, meds = [], []
     for ds in sorted(set(d["dataset"])):
+        meds.append(stats.seed_mean(d[(d["method"] == "our") & (d["dataset"] == ds)])["regret"].dropna().median())
         row = [ds.capitalize() if ds != "heloc" else "HELOC"]
         for m in ms:
             g = stats.seed_mean(d[(d["method"] == m) & (d["dataset"] == ds)])
             r, a = g["regret"].dropna(), g["add"].dropna()
             row += [fmt(r.median()), fmt(a.mean(), 4)]
         rows.append(row + [str(len(stats.seed_mean(d[(d["method"] == "our") & (d["dataset"] == ds)])["regret"].dropna()))])
+    num("regretdsone", str(int(sum(m <= 1.0005 for m in meds))))  # datasets where Search's median ratio is 1
+    num("regretdsn", str(len(meds)))
+    num("regretdsmax", float(max(meds)))
     hdr = ["Dataset"] + [h for m in ms for h in (f"{name(m)} ratio", "$\\Delta$")] + ["$n$"]
     tabular(path.replace(".tex", "_dataset.tex"), hdr, rows)
 
@@ -550,6 +554,22 @@ def mono_numbers(results):
             num(f"monoxcond{mc}", float(g["cond"].mean() * 100), 1)
 
 
+def optgap_numbers(results, eps=1e-3):
+    p = os.path.join(results, "optimality_gap.csv")  # from optimality_gap.py
+    if not os.path.exists(p):
+        return
+    g = pd.read_csv(p)
+    one = g[g["search_edit"].notna() & g["d1"].notna()]
+    num("optgapn", str(len(one)))
+    num("optgapwithin", float((one["search_edit"] <= one["d1"] * 1.01 + 1e-4).mean() * 100), 1)
+    both = g[g["d_exact"].notna() & g["d1_dist"].notna() & g["distance"].notna()]
+    num("optgapexn", str(len(both)))
+    num("optgapmulti", float((both["d_exact"] < both["d1_dist"] - eps).mean() * 100), 1)
+    gap = (both["distance"] - both["d_exact"]).clip(lower=0).sum()
+    # share of Search's additive regret due to the scan itself (its edit above the single-feature optimum)
+    num("optgapscan", float((both["distance"] - both["d1_dist"]).clip(lower=0).sum() / gap * 100) if gap > 0 else np.nan, 1)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--results", default=os.path.join(HERE, "_results_ijcai"))
@@ -576,6 +596,7 @@ def main():
     cd_fig(df, "distance", os.path.join(fdir, "cd_distance.pdf"))
     cd_fig(df, "queries", os.path.join(fdir, "cd_queries.pdf"))
     mono_numbers(a.results)
+    optgap_numbers(a.results)
     with open(os.path.join(tdir, "numbers.tex"), "w", encoding="utf-8") as f:
         for k, v in sorted(NUMBERS.items()):
             f.write(f"\\newcommand{{\\{k}}}{{{v}}}\n")

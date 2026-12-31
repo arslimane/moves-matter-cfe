@@ -230,7 +230,7 @@ def ocean_solver(task, sid):
     proc.stdin.write(json.dumps({"x": factual.tolist(), "y": target, "max_time": max_time}) + "\n")
     proc.stdin.flush()
     out = json.loads(proc.stdout.readline())
-    if out.get("status") in ("FEASIBLE", "UNKNOWN"):  # limit hit before optimality / before any solution
+    if out["cf"] is None and out.get("status") in ("FEASIBLE", "UNKNOWN"):  # limit hit before any solution
         return None, False, "timeout"
     if out["cf"] is None:
         return None, False, "infeasible"
@@ -244,7 +244,8 @@ def ocean_solver(task, sid):
     for keep in (moved & (np.abs(raw - factual) > 1e-6 * np.maximum(rng, 1e-12)), moved):
         cf = task.round_ints(snap(task.sklearn_model, factual, raw, ints, keep, tol))
         if task.predict_row(cf) == target:
-            return cf, True
+            # limit hit with a valid but unproven answer: counts as solved, kept out of the exact reference
+            return (cf, True, "incumbent") if out.get("status") == "FEASIBLE" else (cf, True)
     return cf, False, "rounding"
 
 

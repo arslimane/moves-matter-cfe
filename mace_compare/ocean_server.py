@@ -89,7 +89,8 @@ def main():
             print("ready", flush=True)
             continue
         x = slope * np.asarray(msg["x"], float) + icpt
-        e = explainer.explain(x, y=int(msg["y"]), norm=1, max_time=int(msg["max_time"]))
+        w = os.environ.get("OCEAN_WORKERS")  # CP-SAT threads; unset = all cores
+        e = explainer.explain(x, y=int(msg["y"]), norm=1, max_time=int(msg["max_time"]), num_workers=int(w) if w else None)
         cf = None
         if e is not None:  # a constant column can't be split on: the factual's value is the answer
             cf = np.where(const, msg["x"], (np.asarray(e.to_numpy(), float).reshape(-1) - icpt) / slope).tolist()

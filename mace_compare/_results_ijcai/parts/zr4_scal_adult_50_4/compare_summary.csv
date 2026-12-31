@@ -1,0 +1,2 @@
+dataset,model,method,seed,n,coverage_pct,mean_distance,mean_sparsity,mean_time_s,mean_plausibility,mean_queries,train_time_s
+adult,rf:50:4,ocean,0,25,100.0,0.0092,1.52,0.395,0.0408,,0.0

@@ -23,20 +23,32 @@ def test_ocean_on_forest_runs():
     assert [r[3] for r in res] == ["ok", "ok"]
 
 
-def test_ocean_feasible_is_a_timeout(compass_tree):
-    """CP-SAT FEASIBLE = time limit hit without proving optimality: not an exact answer."""
+def test_ocean_feasible_is_incumbent_or_timeout(compass_tree):
+    """CP-SAT FEASIBLE = limit hit: no answer -> timeout; a valid unproven answer -> 'incumbent'."""
     import io
     import json
     import exact_runner
 
-    class _Proc:
-        stdin = io.StringIO()
-        stdout = io.StringIO(json.dumps({"cf": [0.0] * len(compass_tree.input_cols), "status": "FEASIBLE"}) + "\n")
-    exact_runner._OCEAN["proc"] = _Proc()
-    try:
-        assert exact_runner.ocean_solver(compass_tree, 0) == (None, False, "timeout")
-    finally:
-        exact_runner._OCEAN.pop("proc", None)
+    def ask(cf):
+        class _Proc:
+            stdin = io.StringIO()
+            stdout = io.StringIO(json.dumps({"cf": cf, "status": "FEASIBLE"}) + "\n")
+        exact_runner._OCEAN["proc"] = _Proc()
+        try:
+            return exact_runner.ocean_solver(compass_tree, 0)
+        finally:
+            exact_runner._OCEAN.pop("proc", None)
+
+    assert ask(None) == (None, False, "timeout")
+    x = compass_tree.factuals.iloc[0][compass_tree.input_cols].values.astype(float)
+    target = 1 - compass_tree.predict_row(x)
+    rng = np.random.default_rng(0)
+    lo = np.array([compass_tree.lower[c] for c in compass_tree.input_cols], float)
+    hi = np.array([compass_tree.upper[c] for c in compass_tree.input_cols], float)
+    flip = next(r for r in (compass_tree.round_ints(rng.uniform(lo, hi)) for _ in range(5000))
+                if compass_tree.predict_row(r) == target)
+    res = ask(flip.tolist())
+    assert res[1] and res[2] == "incumbent"
 
 
 def test_ocean_matches_mace_where_train_and_task_ranges_differ():

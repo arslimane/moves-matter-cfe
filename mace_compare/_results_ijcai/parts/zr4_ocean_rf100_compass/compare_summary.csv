@@ -1,0 +1,2 @@
+dataset,model,method,seed,n,coverage_pct,mean_distance,mean_sparsity,mean_time_s,mean_plausibility,mean_queries,train_time_s
+compass,rf100,ocean,0,100,100.0,0.0159,1.0,10.86,0.0028,,0.0

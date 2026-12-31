@@ -26,7 +26,7 @@ def common_solved(df, methods):
 def exact_distance(df):
     """Per row: best found distance of MACE or OCEAN on the same sample; NaN otherwise."""
     base = df["method"].astype(str).str.split("@").str[0]
-    ex = df[base.isin(EXACT) & df["found"].astype(bool)]
+    ex = df[base.isin(EXACT) & df["found"].astype(bool) & ~df.get("status", pd.Series("", index=df.index)).eq("incumbent")]  # proven answers only
     return df.join(ex.groupby(CELL)["distance"].min().rename("d_exact"), on=CELL)["d_exact"]
 
 
