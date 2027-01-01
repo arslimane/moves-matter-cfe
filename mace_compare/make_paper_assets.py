@@ -221,6 +221,16 @@ def regret_table(df, path):
     num("regretdsone", str(int(sum(m <= 1.0005 for m in meds))))  # datasets where Search's median ratio is 1
     num("regretdsn", str(len(meds)))
     num("regretdsmax", float(max(meds)))
+    # reference = OCEAN's proven optima only (no MACE epsilon, no unproven incumbents)
+    oc = d[(d["method"] == "ocean") & (d["found"] > 0) & ~d.get("status", pd.Series("", index=d.index)).eq("incumbent")]
+    oc = oc.groupby(stats.CELL)["distance"].min().rename("d_oc")
+    s_ = stats.seed_mean(d[d["method"] == "our"]).join(oc, on=stats.CELL).dropna(subset=["d_oc"])
+    r = s_["distance"] / s_["d_oc"]
+    num("regretocn", str(len(s_)))
+    num("regretocmed", r.median())
+    num("regretocwithin", float((r <= 1.05).mean() * 100), 1)
+    num("regretocaddmean", float((s_["distance"] - s_["d_oc"]).mean()), 4)
+    num("regretoctie", float((s_["distance"] <= s_["d_oc"] + 1e-3).mean() * 100), 1)
     hdr = ["Dataset"] + [h for m in ms for h in (f"{name(m)} ratio", "$\\Delta$")] + ["$n$"]
     tabular(path.replace(".tex", "_dataset.tex"), hdr, rows)
 
@@ -536,6 +546,39 @@ def cd_fig(df, metric, path):
     plt.close(fig)
 
 
+def cd_nomace_numbers(df, metric="distance"):
+    """Friedman-Nemenyi without MACE: its timeouts no longer drop the RF-100 and MLP settings."""
+    methods = [m for m in cd_methods(df, metric) if m != "mace"]
+    d = scope(df, TREES + MLPS, methods)
+    ranks, cd, p = stats.friedman_nemenyi(d, methods, metric)
+    cs = stats.common_solved(d, methods)
+    num("cdnmN", str(len(cs.groupby(["dataset", "model", "method"])[metric].mean().unstack("method")[methods].dropna())))
+    num("cdnm", cd, 2)
+    for m_, r_ in ranks.items():
+        num(f"cdnmrank{name(m_)}", r_, 2)
+    if "our" in ranks and "rgcfrl_ppo_r" in ranks:
+        num("cdnmgapSPPO", abs(ranks["our"] - ranks["rgcfrl_ppo_r"]), 2)
+
+
+def pair_numbers(results, eps=1e-3):
+    p = os.path.join(results, "pair_scan.csv")  # from pair_scan.py
+    if not os.path.exists(p):
+        return
+    g = pd.read_csv(p)
+    e = g[g["d_exact"].notna()]
+    gap = (e["distance"] - e["d_exact"]).clip(lower=0).sum()
+    gap2 = (e["best_dist"] - e["d_exact"]).clip(lower=0).sum()
+    multi = e["d_exact"] < e["d1_dist"] - eps
+    num("pairn", str(len(e)))
+    num("pairclosed", float((1 - gap2 / gap) * 100) if gap > 0 else np.nan, 1)
+    num("pairmulti", float((e["best_dist"][multi] <= e["d_exact"][multi] + eps).mean() * 100), 1)
+    num("pairtiebefore", float((e["distance"] <= e["d_exact"] + eps).mean() * 100), 1)
+    num("pairtieafter", float((e["best_dist"] <= e["d_exact"] + eps).mean() * 100), 1)
+    num("pairqmed", str(int(round(g["pair_queries"].median()))))
+    num("pairqmean", str(int(round(g["pair_queries"].mean()))))
+    num("pairaddafter", float((e["best_dist"] - e["d_exact"]).mean()), 4)
+
+
 def mono_numbers(results):
     p = os.path.join(results, "monotonicity.csv")
     if os.path.exists(p):
@@ -597,6 +640,8 @@ def main():
     cd_fig(df, "queries", os.path.join(fdir, "cd_queries.pdf"))
     mono_numbers(a.results)
     optgap_numbers(a.results)
+    pair_numbers(a.results)
+    cd_nomace_numbers(df)
     with open(os.path.join(tdir, "numbers.tex"), "w", encoding="utf-8") as f:
         for k, v in sorted(NUMBERS.items()):
             f.write(f"\\newcommand{{\\{k}}}{{{v}}}\n")
