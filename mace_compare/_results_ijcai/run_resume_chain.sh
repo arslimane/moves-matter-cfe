@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Resume after the 2026-12-13 disk-full stop: missing main runs, then the remaining blocks.
-export PATH="/usr/bin:/e/etienne/.venv/Scripts:$PATH"
+export PATH="/usr/bin:$REPO/.venv/Scripts:$PATH"
 export RL_TIMESTEPS=20000 TQDM_DISABLE=1 OMP_NUM_THREADS=2 MKL_NUM_THREADS=2
-cd /e/etienne/mace_compare
+cd $REPO/mace_compare
 echo "resume start $(date '+%F %T') pid $$"
 for ds in adult credit compass german bank diabetes heloc; do
   ( bash _results_ijcai/resume_$ds.sh >> _results_ijcai/logs/resume_$ds.log 2>&1

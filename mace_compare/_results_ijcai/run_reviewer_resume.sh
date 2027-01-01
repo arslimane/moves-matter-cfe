@@ -3,9 +3,9 @@
 # process at ~0.5 core (training 3x slower than the main sweep). Relaunched outside the sandbox; only missing
 # (method, seed) runs of rev_genr_*; rev_cheap_* rerun whole (their time column was measured under the cap).
 # One chain per part dir (one writer); chains throttled to MAXJOBS.
-export PATH="/e/etienne/.venv/Scripts:/usr/bin:$PATH"
+export PATH="$REPO/.venv/Scripts:/usr/bin:$PATH"
 export RL_TIMESTEPS=20000 TQDM_DISABLE=1 OMP_NUM_THREADS=2 MKL_NUM_THREADS=2
-cd /e/etienne/mace_compare
+cd $REPO/mace_compare
 O=_results_ijcai/parts; L=_results_ijcai/logs; C=$L/reviewer.log
 MAXJOBS=${MAXJOBS:-8}
 guard() { [ "$(df -BG --output=avail /e | tail -1 | tr -dc 0-9)" -ge 5 ] || { echo "[$(date '+%F %T')] STOP: <5 GB free on E:" >> $C; exit 1; }; }

@@ -3,9 +3,9 @@
 #   our_q      RGCF-Search with its scan restricted to the 9-quantile pool the policies use
 #   nice_prox  NICE with optimization="proximity" (main table uses its default, sparsity)
 #   <algo>@genr / <algo>_r@genr  generic-space policies, raw and after RGCF refinement, one training run
-export PATH="/e/etienne/.venv/Scripts:/usr/bin:$PATH"
+export PATH="$REPO/.venv/Scripts:/usr/bin:$PATH"
 export RL_TIMESTEPS=20000 TQDM_DISABLE=1 OMP_NUM_THREADS=2 MKL_NUM_THREADS=2
-cd /e/etienne/mace_compare
+cd $REPO/mace_compare
 O=_results_ijcai/parts; L=_results_ijcai/logs; C=$L/reviewer.log
 MAXJOBS=7
 DATASETS="adult credit compass german bank diabetes heloc"

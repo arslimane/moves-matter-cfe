@@ -2,9 +2,9 @@
 # Third resume, 2026-12-17: chain2 and its jobs vanished overnight (16/12 22:58 - 17/12 04:09, no traceback, no
 # crash event). nohup from the editor's Bash, like chain2 (WMI launch broke multiprocessing). Only the missing runs (progress.md);
 # one writer per part dir; final merge rebuilds compare_per_sample.csv from all parts.
-export PATH="/e/etienne/.venv/Scripts:/usr/bin:$PATH"
+export PATH="$REPO/.venv/Scripts:/usr/bin:$PATH"
 export RL_TIMESTEPS=20000 TQDM_DISABLE=1 OMP_NUM_THREADS=2 MKL_NUM_THREADS=2
-cd /e/etienne/mace_compare
+cd $REPO/mace_compare
 O=_results_ijcai/parts; L=_results_ijcai/logs; C=$L/chain.log
 S="0 1 2 3 4"
 GRID=""; for s in uniform quantile all increment hybrid; do for o in exh greedy rand; do GRID="$GRID grid_${s}_${o}"; done; done

@@ -1,80 +1,70 @@
-# RGCF: Reinforcement Learning over a Data-Driven Action Space for Counterfactual Explanations
+# Moves Matter: Data-Driven Action Spaces for Model-Agnostic Counterfactual Explanations
 
-Code for the paper *RGCF: Reinforcement Learning over a Data-Driven Action Space
-for Counterfactual Explanations*.
+Code and results for the IJCAI-27 submission of the same name.
 
-We recast counterfactual generation as reinforcement learning over a **data-driven
-action space (RGCF)**: each feature may only take values *observed in the data*,
-exposed as a compact set of *(feature, value)* moves, scored by a single reward over
-validity, proximity, sparsity, and plausibility. Five standard policies (PPO, A2C,
-DQN, Double-DQN, GRPO) are trained to navigate this space (**RGCF-RL**) and compared
-against MACE, DiCE, CERTIFAI, and the same policies on a generic increment/decrement
-action space, all on the same classifiers with one shared metric.
+The paper holds the optimizer fixed and varies the **action space** of black-box counterfactual
+search (increments, uniform grids, values observed in the training data). On the observed-value
+action space it evaluates **RGCF-Search**, a training-free nearest-first scan with boundary
+refinement, a two-feature extension of the scan, and **RGCF-RL**, five standard policies (PPO, A2C,
+DQN, DQN-T, a GRPO variant) followed by the same refinement. Baselines: MACE and OCEAN (exact), NICE,
+DiCE, CERTIFAI, CFRL and the same policies on a generic increment action space.
 
-## Repository layout
+Seven datasets (Adult, Credit, COMPAS, German, Bank, Diabetes, HELOC) and six model classes
+(decision tree, random forests with 10 and 100 trees, XGBoost, two MLPs).
+
+## Layout
 
 ```
-mace_compare/                 the method and the unified benchmark
-  our_method.py               RGCF: the data-driven action space + reward
-  rgcf_env.py                 RGCFEnv: the MDP (action space, reward, curriculum, stagnation)
-  methods_rl.py               RGCF-RL drivers (PPO/A2C/DQN/Double-DQN/GRPO) + budget-aware
-                              generation/refinement, and the generic-action-space RL baselines
-  methods_extra.py            DiCE and CERTIFAI baselines
-  generic_task.py             CSV-backed task for German/Bank/Diabetes (also builds a MACE dataset)
-  bridge.py                   bridge to the MACE library (datasets, sklearn models, metric)
-  compare.py                  runs the benchmark, writes _results/compare_summary.csv
-  make_table.py               pretty-prints the result tables
-CounterFactualExplanations_clean/   generic increment/decrement RL env (PPOEnv) and the GRPO trainer
-mace/                         the reference MACE library (third party; see note below)
+mace_compare/                  method, benchmark and analysis
+  our_method.py                RGCF-Search: observed-value action space, scan, sparsify, refine
+  value_sources.py             action-space ablation (increments, grids, observed values)
+  rgcf_env.py, methods_rl.py   RGCF-RL environment and policy drivers; generic-space policies
+  methods_extra.py             DiCE, CERTIFAI, NICE, CFRL baselines
+  exact_runner.py, ocean_server.py   MACE and OCEAN (CP-SAT) wrappers
+  compare.py                   runs one benchmark setting, writes per-sample results
+  stats.py                     regret, Wilcoxon-Holm, Friedman-Nemenyi, break-even
+  optimality_gap.py            exact single-feature optimum on tree ensembles
+  pair_scan.py                 two-feature observed-value scan
+  apply_validity.py            re-checks every stored counterfactual on the model
+  make_paper_assets.py         all tables, figures and numbers of the paper
+  _results_ijcai/parts/        per-setting result CSVs; run_*.sh are the exact commands used
+  tests/                       unit tests (pytest)
+CounterFactualExplanations_clean/   generic increment environment and the GRPO trainer
+mace/                          reference MACE implementation (third party, own license)
 ```
 
 ## Install
 
 ```bash
-python -m venv .venv && source .venv/Scripts/activate   # or .venv/bin/activate
-pip install -r requirements.txt
+python -m venv .venv && source .venv/bin/activate     # Windows: .venv\Scripts\activate
+pip install -r mace_compare/requirements_ijcai.txt
 ```
 
-`PySMT` + `z3-solver` are only needed for the MACE baseline.
+OCEAN runs in its own environment (`oceanpy`, OR-Tools CP-SAT); see `mace_compare/ocean_server.py`.
 
-### MACE dependency
+## Reproduce
 
-`mace/` is the reference MACE implementation
-(<https://github.com/charmlab/mace>), included so the SMT baseline and its
-bundled datasets (Adult, Credit, COMPAS) are reproducible. It is third-party
-software under its own license. The German, Bank, and Diabetes CSVs used by
-`GenericTask` live under `CounterFactualExplanations_PPO_MCTS/data/`.
-
-## Reproduce the results
-
-Run the full benchmark over the six datasets and all methods
-(MACE runs on tree/forest only; its MLP encoding does not terminate):
+One setting:
 
 ```bash
 cd mace_compare
-bash run_full_benchmark.sh
+python compare.py -d adult -m forest --methods our mace ocean rgcfrl_ppo -n 100 -o _results_ijcai/parts/example
 ```
 
-or a single setting directly:
+The full sweep is the sequence of `_results_ijcai/run_*.sh` scripts (set `REPO` to the repository
+root). Tables and figures:
 
 ```bash
-RL_TIMESTEPS=20000 python compare.py -d german -m tree forest mlp \
-  --methods rgcfrl_ppo mace dice -n 20
+python apply_validity.py <merged>/compare_per_sample.csv <merged>/compare_per_sample.csv
+python make_paper_assets.py --results <merged> --out <paper dir>
 ```
 
-Results are written to `mace_compare/_results/compare_summary.csv` (per-method
-coverage, distance, sparsity, plausibility, generation and training time).
-`python make_table.py` prints them as tables.
+where `<merged>` holds the concatenated `parts/*/compare_per_sample.csv` (last row per
+method, dataset, model, seed and sample), plus `optimality_gap.csv` and `pair_scan.csv`.
 
-## Method entry points
-
-- `mace_compare/rgcf_env.py` — `RGCFEnv`: the action space, reward, coverage-aware
-  curriculum (`difficulty`, `set_pool`), and stagnation penalty.
-- `mace_compare/methods_rl.py` — `run_rgcfrl` / `run_rgcfrl_grpo`: curriculum-phased
-  training and budget-aware generation with policy-guided refinement.
-- `mace_compare/our_method.py` — `RGCF`: the data-driven candidate sets and the reward.
+Tests: `cd mace_compare && python -m pytest -q tests`.
 
 ## License
 
-The code in `mace_compare/` and `CounterFactualExplanations_clean/` is released for
-research use. `mace/` retains its original third-party license.
+Code in `mace_compare/` and `CounterFactualExplanations_clean/` is released for research use.
+`mace/` keeps its original license.

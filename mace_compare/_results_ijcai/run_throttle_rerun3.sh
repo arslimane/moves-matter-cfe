@@ -2,9 +2,9 @@
 # Recovery 2, 2026-12-20 05:35. OCEAN on big forests takes 13+ GB per solve (commit limit 37.8 GB): rerun2 hit
 # 36.5 GB with two OCEAN solves and was stopped. Here OCEAN runs strictly one at a time; MACE (~0.4 GB) alongside.
 # scal_adult_100_none (OCEAN) is still running from rerun2 as PID $1; the OCEAN queue waits for it.
-export PATH="/e/etienne/.venv/Scripts:/usr/bin:$PATH"
+export PATH="$REPO/.venv/Scripts:/usr/bin:$PATH"
 export RL_TIMESTEPS=20000 TQDM_DISABLE=1 OMP_NUM_THREADS=2 MKL_NUM_THREADS=2
-cd /e/etienne/mace_compare
+cd $REPO/mace_compare
 O=_results_ijcai/parts; L=_results_ijcai/logs; C=$L/rerun.log; M=$L/rerun_mem.log
 WAITPID=${1:-}
 echo "==== rerun3 start $(date '+%F %T') pid $$ (waiting for pid $WAITPID)" >> $C

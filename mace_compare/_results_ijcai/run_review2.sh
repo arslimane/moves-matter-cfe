@@ -3,8 +3,8 @@
 #  light queue (parallel): our_both, NICE+R (both modes), uniform_full grid, PPO+R on increment / uniform_full
 #  OCEAN queue (one at a time, memory): OCEAN on XGBoost, then full-speed reruns of OCEAN on RF-100 (heloc, adult, credit)
 set -u
-cd /e/etienne/mace_compare
-export PATH="/e/etienne/.venv/Scripts:$PATH"
+cd $REPO/mace_compare
+export PATH="$REPO/.venv/Scripts:$PATH"
 OUT=_results_ijcai
 LOG=$OUT/logs/review2.log
 export RL_TIMESTEPS=20000 TQDM_DISABLE=1 OMP_NUM_THREADS=2 MKL_NUM_THREADS=2

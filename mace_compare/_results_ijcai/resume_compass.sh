@@ -1,2 +1,2 @@
 #!/usr/bin/env bash
-cd /e/etienne/mace_compare
+cd $REPO/mace_compare

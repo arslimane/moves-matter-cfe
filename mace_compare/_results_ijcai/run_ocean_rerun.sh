@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # 2026-12-16: OCEAN rerun after the constant-column and float32-split fixes (progress.md).
 # Each dataset waits until nothing else writes its part dir; final merge after chain2 is done.
-export PATH="/e/etienne/.venv/Scripts:/usr/bin:$PATH"
+export PATH="$REPO/.venv/Scripts:/usr/bin:$PATH"
 export TQDM_DISABLE=1 OMP_NUM_THREADS=2 MKL_NUM_THREADS=2
-cd /e/etienne/mace_compare
+cd $REPO/mace_compare
 L=_results_ijcai/logs
 run() {
   python compare.py -d "$1" -m tree forest rf100 --methods ocean -n 100 -o "_results_ijcai/parts/main_$1" >> "$L/rerun_ocean_$1.log" 2>&1

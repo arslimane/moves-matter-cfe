@@ -126,3 +126,7 @@ CounterFactualExplanations_clean/CERTIFAI/utils.py
 # IJCAI-27 paper sources (kept local, like Paper_AAAI)
 /Paper_IJCAI/
 .superpowers/
+
+# Internal planning notes (kept locally)
+docs/superpowers/
+.superpowers/

@@ -27,7 +27,7 @@ for ds in "adult credit compass german bank diabetes heloc".split():
             if seeds:
                 calls[(m, seeds)].append(meth)
     o = f"_results_ijcai/parts/main_{ds}"
-    lines = ["#!/usr/bin/env bash", "cd /e/etienne/mace_compare"]
+    lines = ["#!/usr/bin/env bash", "cd $REPO/mace_compare"]
     for (m, seeds), meths in calls.items():
         lines += [GUARD, f"python compare.py -d {ds} -m {m} --methods {' '.join(meths)} "
                          f"--seeds {' '.join(map(str, seeds))} -n {N} -o {o}"]

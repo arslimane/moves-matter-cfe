@@ -4,8 +4,8 @@
 # "incumbent", kept out of the exact reference). 4 jobs x 4 CP-SAT workers on 16 cores.
 # Parts are named zr4_* so that the merge (sorted, last wins) puts them after the old scal_* / rev* parts.
 set -u
-cd /e/etienne/mace_compare
-export PATH="/e/etienne/.venv/Scripts:$PATH"
+cd $REPO/mace_compare
+export PATH="$REPO/.venv/Scripts:$PATH"
 OUT=_results_ijcai
 LOG=$OUT/logs/review4.log
 export TQDM_DISABLE=1 OMP_NUM_THREADS=2 MKL_NUM_THREADS=2 OCEAN_WORKERS=4

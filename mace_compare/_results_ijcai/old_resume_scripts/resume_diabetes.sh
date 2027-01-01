@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-cd /e/etienne/mace_compare
+cd $REPO/mace_compare
 [ "$(df -BG --output=avail /e | tail -1 | tr -dc 0-9)" -ge 5 ] || { echo "[$(date +%T)] STOP: <5 GB free on E:"; exit 1; }
 python compare.py -d diabetes -m mlp64 --methods rgcfrl_ddqn --seeds 4 -n 100 -o _results_ijcai/parts/main_diabetes
 [ "$(df -BG --output=avail /e | tail -1 | tr -dc 0-9)" -ge 5 ] || { echo "[$(date +%T)] STOP: <5 GB free on E:"; exit 1; }

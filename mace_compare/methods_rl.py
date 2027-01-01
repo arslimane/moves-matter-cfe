@@ -125,6 +125,8 @@ def _raw_and_refined(task, rgcf, name, sid, factual, original, target, best_cf, 
                      train_time, train_queries, found_rollout):
     """Rows for the raw policy output and for it after RGCF refinement (+R), from one
     training run. The +R row's time and queries include the raw generation."""
+    if best_cf is not None and task.predict_row(best_cf) != target:
+        best_cf = None  # envs detect the flip before integer rounding: re-check the rounded answer
     q_raw = task.black_box.rows
     raw = build_row(task, name, sid, factual, best_cf, best_cf is not None, secs, train_time,
                     queries=q_raw, train_queries=train_queries)

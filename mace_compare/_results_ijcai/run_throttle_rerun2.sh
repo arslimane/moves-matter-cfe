@@ -2,9 +2,9 @@
 # Recovery of run_throttle_rerun.sh, 2026-12-20: 7 exact-solver jobs died (exit 139/127) around 21:00-00:55 with up to
 # 7 big-forest solver jobs in parallel, and the driver script died before its merge. Likely memory exhaustion
 # (32 GB RAM, 6 GB pagefile; unproven). Re-runs only the missing method runs, MAXJOBS 4, and logs free memory.
-export PATH="/e/etienne/.venv/Scripts:/usr/bin:$PATH"
+export PATH="$REPO/.venv/Scripts:/usr/bin:$PATH"
 export RL_TIMESTEPS=20000 TQDM_DISABLE=1 OMP_NUM_THREADS=2 MKL_NUM_THREADS=2
-cd /e/etienne/mace_compare
+cd $REPO/mace_compare
 O=_results_ijcai/parts; L=_results_ijcai/logs; C=$L/rerun.log; M=$L/rerun_mem.log
 MAXJOBS=${MAXJOBS:-4}
 echo "==== rerun2 start $(date '+%F %T') pid $$" >> $C

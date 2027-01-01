@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Clean-timing rerun of rev_cheap_* (our_q, nice_prox), 2026-12-19: earlier runs were parked on the E-cores by
 # Windows power throttling; compare.py now opts out (full_speed). Waits for the resume's own cheap chains (one writer).
-export PATH="/e/etienne/.venv/Scripts:/usr/bin:$PATH"
+export PATH="$REPO/.venv/Scripts:/usr/bin:$PATH"
 export TQDM_DISABLE=1 OMP_NUM_THREADS=2 MKL_NUM_THREADS=2
-cd /e/etienne/mace_compare
+cd $REPO/mace_compare
 O=_results_ijcai/parts; L=_results_ijcai/logs; C=$L/reviewer.log
 until grep -q "done rev_cheap_bank" $C && grep -q "done rev_cheap_heloc" $C; do sleep 30; done
 for ds in compass german adult credit diabetes bank heloc; do

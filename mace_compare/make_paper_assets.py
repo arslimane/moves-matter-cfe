@@ -181,7 +181,12 @@ def results_table(df, models, path, tag):
         mark = r"$^\dagger$" if tolsig.get(m, sig.get((m, "our"), 1)) < 0.05 else ""
         mark += r"$^\ddagger$" if m == "our" and sig.get(("our", "mace"), 1) < 0.05 else ""
         train = dm.groupby(["dataset", "model", "seed"])["train_time"].first().mean()
-        rows.append([name(m), pm(*cov, nd=1), pm(*dist, nd=4), fmt(common, 4) + mark, pm(*per_seed(dm, "sparsity"), nd=2),
+        covcell = pm(*cov, nd=1)
+        if m.startswith("rgcfrl_") and "found_rollout" in dm and dm["found_rollout"].notna().any():
+            roll = float(dm.groupby(stats.CELL)["found_rollout"].mean().mean() * 100)  # without the fallback scan
+            num(f"{tag}covroll{name(m)}", roll, 1)
+            covcell += f" ({roll:.1f})"
+        rows.append([name(m), covcell, pm(*dist, nd=4), fmt(common, 4) + mark, pm(*per_seed(dm, "sparsity"), nd=2),
                      fmt(per_seed(dm, "queries", found_only=False)[0], 0), fmt(per_seed(dm, "time", found_only=False)[0], 2),
                      fmt(train, 0)])
         num(f"{tag}cov{name(m)}", cov[0], 1)

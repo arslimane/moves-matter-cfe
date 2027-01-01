@@ -4,8 +4,8 @@
 #  phase 2: OCEAN on tree / RF-10 / XGBoost with integer thresholds on half-integers and range-relative snapping
 #           (one at a time, memory) || full-reach increment source on the ablation grid and PPO+R
 set -u
-cd /e/etienne/mace_compare
-export PATH="/e/etienne/.venv/Scripts:$PATH"
+cd $REPO/mace_compare
+export PATH="$REPO/.venv/Scripts:$PATH"
 OUT=_results_ijcai
 LOG=$OUT/logs/review3.log
 export RL_TIMESTEPS=20000 TQDM_DISABLE=1 OMP_NUM_THREADS=2 MKL_NUM_THREADS=2

@@ -3,9 +3,9 @@
 # Starts only after the reviewer runs finish, so the exact solvers get the cores they had in the main sweep.
 # Main exact reruns write to new parts rerun_main_* (merged after main_*); scal_* are re-run in place (same args as
 # run_ijcai_sweep.sh BLOCK=scaling). Ends with a full rebuild of compare_per_sample.csv from all parts.
-export PATH="/e/etienne/.venv/Scripts:/usr/bin:$PATH"
+export PATH="$REPO/.venv/Scripts:/usr/bin:$PATH"
 export RL_TIMESTEPS=20000 TQDM_DISABLE=1 OMP_NUM_THREADS=2 MKL_NUM_THREADS=2
-cd /e/etienne/mace_compare
+cd $REPO/mace_compare
 O=_results_ijcai/parts; L=_results_ijcai/logs; C=$L/rerun.log
 MAXJOBS=${MAXJOBS:-7}  # main sweep ran 7 chains at once
 echo "==== rerun queued $(date '+%F %T') pid $$" >> $C

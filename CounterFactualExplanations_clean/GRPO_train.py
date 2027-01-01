@@ -28,7 +28,7 @@ class Config:
 
     DATASET_NAME: str = "breast_cancer"
     DATASET_PATH: str = os.path.join(
-        "E:\\etienne\\CounterFactualExplanations_PPO_MCTS\\data", f"{DATASET_NAME}.csv"
+        "<repo>\\CounterFactualExplanations_PPO_MCTS\\data", f"{DATASET_NAME}.csv"
     )
     TOTAL_ITERATIONS: int = 10
     STEPS_PER_ITERATION: int = 10
@@ -39,9 +39,9 @@ class Config:
     KL_COEF: float = 0.01
     MAX_GRAD_NORM: float = 0.5
     CONSTRAINTS: Dict[str, str] = {}
-    SAVE_DIR: str = "E:\\etienne\\CounterFactualExplanations_PPO_MCTS\\grpo_models"
-    DATA_DIR: str = "E:\\etienne\\CounterFactualExplanations_PPO_MCTS\\data"
-    LOGS_DIR: str = "E:\\etienne\\CounterFactualExplanations_PPO_MCTS\\grpo_logs"
+    SAVE_DIR: str = "<repo>\\CounterFactualExplanations_PPO_MCTS\\grpo_models"
+    DATA_DIR: str = "<repo>\\CounterFactualExplanations_PPO_MCTS\\data"
+    LOGS_DIR: str = "<repo>\\CounterFactualExplanations_PPO_MCTS\\grpo_logs"
     MAX_STEPS_PER_SAMPLE: int = 250
     MAX_TRIES: int = 50
     INDICES_TO_USE: Optional[List[int]] = list(range(25))
@@ -238,7 +238,7 @@ def load_classifier_model(
     logger = logging.getLogger(__name__)
     if model_path is None:
         model_path = os.path.join(
-            "E:\\etienne\\CounterFactualExplanations_PPO_MCTS\\classification_models",
+            "<repo>\\CounterFactualExplanations_PPO_MCTS\\classification_models",
             f"{Config.DATASET_NAME}_model.pt",
         )
 
@@ -317,7 +317,7 @@ def train_grpo_for_counterfactuals(
     )
     label_encoders, scaler = load_encoders_and_scaler(
         model_path
-        or f"E:\\etienne\\CounterFactualExplanations_PPO_MCTS\\classification_models\\{dataset_name}_model.pt"
+        or f"<repo>\\CounterFactualExplanations_PPO_MCTS\\classification_models\\{dataset_name}_model.pt"
     )
 
     max_steps = Config.MAX_STEPS_PER_SAMPLE
